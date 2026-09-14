@@ -13,6 +13,14 @@ let collapsedBlocks = new Set();
  */
 let blockAncestors = {};
 
+/*
+ * Map of block_end trace index -> the index of the block_start it
+ * closes, rebuilt every time we render the list (see buildTree). A
+ * wast block_end's own `cmd` is always "" (see abstract_trace.ml), so
+ * this is how we find out what block is actually ending.
+ */
+let blockEndStart = {};
+
 /* ------------------------------------------------------------------
  * Helpers
  * ------------------------------------------------------------------ */
@@ -54,6 +62,27 @@ function highlightWasm(element, text) {
   return element;
 }
 
+/*
+ * The details panel's instruction header shows a wast command's full
+ * text (see `wastDisplayCmd`'s `full` mode), which can be a module
+ * definition spanning hundreds of lines — far too big to render at the
+ * header's normal size without dwarfing the rest of the panel. Scale it
+ * down in tiers based on how much text there actually is; a plain
+ * instruction never crosses these thresholds and keeps its normal size.
+ */
+function sizeInstructionText(element, text) {
+  const lines = text.split("\n").length;
+
+  element.classList.toggle(
+    "is-long-instruction",
+    lines > 3 || text.length > 160,
+  );
+  element.classList.toggle(
+    "is-very-long-instruction",
+    lines > 12 || text.length > 600,
+  );
+}
+
 function escapeHtml(value) {
   return String(value)
     .replaceAll("&", "&amp;")
@@ -61,6 +90,115 @@ function escapeHtml(value) {
     .replaceAll(">", "&gt;")
     .replaceAll('"', "&quot;")
     .replaceAll("'", "&#039;");
+}
+
+/*
+ * Trace events come in two flavors (see abstract_trace.ml's `event`
+ * variant): "wast" events are script-level commands (module
+ * definitions, `assert_return`, `register`, ...) carrying `cmd` /
+ * `test_res`; "wasm" events are individual instruction steps carrying
+ * `instr` / `instr_id` / abstract state. Only wast events serialize a
+ * `cmd` key (block_end's is just `""`), so its presence is the
+ * discriminant.
+ */
+function isWastEvent(state) {
+  return Object.hasOwn(state, "cmd");
+}
+
+/*
+ * Whether a wast `cmd` is an assertion (`assert_return`, `assert_trap`,
+ * ...) as opposed to a non-test command (a module definition, `register`,
+ * a bare `invoke`, ...). Only assertions ever get a meaningful `test_res`
+ * — see the comment on `assertOutcome` below.
+ */
+function isAssertCmd(cmd) {
+  return typeof cmd === "string" && /^\(assert/.test(cmd.trim());
+}
+
+/*
+ * `locals` (and, inside jump targets / merge inputs, any other state's
+ * `locals`) is serialized as a JSON object keyed by local index rather
+ * than an array (see `assoc_of_state` in abstract_trace.ml). Turning it
+ * into a plain array of value strings — in ascending index order,
+ * which JS guarantees for integer-like keys — lets the rest of the
+ * rendering code stay unaware of the difference.
+ */
+function normalizeValues(values) {
+  if (values === null || values === undefined || Array.isArray(values)) {
+    return values;
+  }
+
+  return Object.values(values);
+}
+
+/*
+ * `jts` is serialized as a JSON object mapping each branch target's
+ * label to the list of abstract states reached there (see
+ * `json_of_jump_map`), rather than the {label, states} array the UI
+ * expects. Wast events don't have a `jts` field at all.
+ */
+function normalizeJts(jts) {
+  if (jts === null || jts === undefined || Array.isArray(jts)) {
+    return jts;
+  }
+
+  return Object.entries(jts).map(([label, states]) => ({ label, states }));
+}
+
+/*
+ * A wast event's `cmd` can be an entire module definition spanning
+ * hundreds of lines, so the trace row only shows its first line.
+ */
+function summarizeCmd(cmd) {
+  if (!cmd) return "";
+
+  const firstLine = cmd.split("\n", 1)[0];
+  return firstLine.length < cmd.length ? `${firstLine} …` : firstLine;
+}
+
+/*
+ * A wast block_end's own `cmd` is always "" — the interesting text is
+ * the command its matching block_start opened (a module definition, an
+ * assertion, ...). Show that instead, as-is: the row/details already
+ * mark it as a closing entry via the mirrored chevron icon and the
+ * "Block end" step label, so there's no need to also prefix the text.
+ *
+ * `full` selects between the trace-row rendering (summarized to one
+ * line, since a module definition can span hundreds of lines) and the
+ * details panel (the complete text, since there's room to show it).
+ */
+function wastDisplayCmd(index, state, full = false) {
+  if (state.kind !== "block_end") {
+    return full ? (state.cmd ?? "") : summarizeCmd(state.cmd);
+  }
+
+  const startIndex = blockEndStart[index];
+  const startCmd = startIndex !== undefined ? trace[startIndex].cmd : null;
+
+  return full ? (startCmd ?? "") : summarizeCmd(startCmd);
+}
+
+/*
+ * A wast event's `test_res` defaults to "ok" whenever the command isn't
+ * actually an assertion (a module definition, `register`, ...) — see
+ * `record_wast_cmd` in abstract_trace.ml, which only carries over a real
+ * result when one was pending. And even for an assertion, the result
+ * isn't known yet at its block_start: it's only settled once the
+ * assertion's block_end is reached. So `test_res` is only meaningful
+ * for a block_end (or a non-block step) whose command is an assertion;
+ * everywhere else this returns `undefined` so the caller hides it.
+ */
+function assertOutcome(index, state) {
+  if (!isWastEvent(state) || state.kind === "block_start") {
+    return undefined;
+  }
+
+  const cmd =
+    state.kind === "block_end"
+      ? (trace[blockEndStart[index]] || {}).cmd
+      : state.cmd;
+
+  return isAssertCmd(cmd) ? state.test_res : undefined;
 }
 
 /* ------------------------------------------------------------------
@@ -76,6 +214,7 @@ function escapeHtml(value) {
  */
 function buildTree(traceData) {
   blockAncestors = {};
+  blockEndStart = {};
 
   let i = 0;
 
@@ -97,6 +236,7 @@ function buildTree(traceData) {
 
         if (i < traceData.length && traceData[i].kind === "block_end") {
           blockAncestors[i] = ancestors;
+          blockEndStart[i] = startIndex;
           end = { state: traceData[i], index: i };
           i++;
         }
@@ -128,8 +268,16 @@ function renderList() {
   const list = $("traceList");
   list.innerHTML = "";
 
-  const tree = buildTree(trace);
-  renderNodes(tree, list);
+  // A single wrapper around the whole tree (rather than rendering rows
+  // straight into `#traceList`) so its width can intrinsically size to
+  // whatever the deepest/longest row actually needs (see `.trace-tree`
+  // in style.css). Every row's own `width: 100%` then cascades down
+  // from that, which is what keeps each row's right-aligned badges/id
+  // anchored at the same edge regardless of nesting depth, instead of
+  // each row separately deciding how wide it needs to be.
+  const tree = el("div", "trace-tree");
+  renderNodes(buildTree(trace), tree);
+  list.appendChild(tree);
 
   $("stepCount").textContent = `${trace.length} steps`;
 }
@@ -177,24 +325,69 @@ function renderRow(state, index, blockNode) {
 
   const content = el("span", "row-content");
   content.appendChild(getKindIcon(state.kind, blockNode));
-  content.appendChild(highlightWasm(el("code", "instr"), state.instr));
 
-  if (state.kind === "join" || state.kind === "widen") {
-    content.appendChild(getKindBadge(state));
+  // Badges + the step id are grouped into one sticky trailing element
+  // (see .row-end in style.css) so they stay reachable and aligned at
+  // the right edge of the visible list regardless of how far a deeply
+  // nested/long row extends off-screen.
+  const rowEnd = el("span", "row-end");
+
+  if (isWastEvent(state)) {
+    content.appendChild(
+      highlightWasm(el("code", "instr"), wastDisplayCmd(index, state)),
+    );
+
+    const outcome = assertOutcome(index, state);
+    if (outcome !== undefined && outcome !== "ok") {
+      rowEnd.appendChild(getTestResultBadge(outcome));
+    }
+
+    rowEnd.appendChild(el("span", "row-instr-id", `#${state.id}`));
+  } else {
+    content.appendChild(highlightWasm(el("code", "instr"), state.instr));
+
+    if (state.kind === "join" || state.kind === "widen") {
+      rowEnd.appendChild(getKindBadge(state));
+    }
+
+    if (state.warnings && state.warnings.length > 0) {
+      const badge = el("span", "badge badge-warning row-badge", "warning");
+      badge.title = state.warnings.join("\n");
+      rowEnd.appendChild(badge);
+    }
+
+    rowEnd.appendChild(el("span", "row-instr-id", `#${state.instr_id}`));
   }
 
-  if (state.warnings && state.warnings.length > 0) {
-    const badge = el("span", "badge badge-warning row-badge", "warning");
-    badge.title = state.warnings.join("\n");
-    content.appendChild(badge);
-  }
-
-  content.appendChild(el("span", "row-instr-id", `#${state.instr_id}`));
-
+  content.appendChild(rowEnd);
   button.appendChild(content);
   button.addEventListener("click", () => selectState(index));
 
+  // Double-clicking a block's start or end row toggles it open/closed,
+  // mirroring a click on its start row's chevron.
+  if (state.kind === "block_start") {
+    button.addEventListener("dblclick", () => toggleBlock(index));
+  } else if (state.kind === "block_end") {
+    button.addEventListener("dblclick", () => {
+      const startIndex = blockEndStart[index];
+      if (startIndex !== undefined) toggleBlock(startIndex);
+    });
+  }
+
   return button;
+}
+
+/*
+ * A short badge for a wast event whose `test_res` isn't "ok" — either
+ * a plain failure string or a `{expected, got}` mismatch.
+ */
+function getTestResultBadge(testRes) {
+  const badge = el("span", "badge badge-fail row-badge", "fail");
+  badge.title =
+    testRes && typeof testRes === "object"
+      ? `expected: ${testRes.expected}\ngot: ${testRes.got}`
+      : String(testRes);
+  return badge;
 }
 
 /*
@@ -313,9 +506,15 @@ function selectState(index) {
   $("emptyState").classList.add("is-hidden");
   $("details").classList.remove("is-hidden");
 
+  const isWast = isWastEvent(state);
+
   $("stepLabel").textContent = getStepLabel(state);
-  highlightWasm($("instruction"), state.instr);
-  $("instrId").textContent = `instr_id ${state.instr_id}`;
+  const instructionText = isWast
+    ? wastDisplayCmd(index, state, true)
+    : state.instr;
+  highlightWasm($("instruction"), instructionText);
+  sizeInstructionText($("instruction"), instructionText);
+  $("instrId").textContent = isWast ? `id ${state.id}` : `instr_id ${state.instr_id}`;
 
   // `null` means the instruction has no successor state at all (it
   // traps, returns, or this path is unreachable): show a single
@@ -351,6 +550,38 @@ function selectState(index) {
   renderContext(state.context);
   renderMergeInputs(state);
   renderJumpTargets(state.jts);
+  renderTestResult(assertOutcome(index, state));
+}
+
+/*
+ * `testRes` is the result of `assertOutcome`: "ok", a `{expected, got}`
+ * mismatch, or `undefined` for anything that isn't a concluded assertion
+ * (hidden entirely in that case).
+ */
+function renderTestResult(testRes) {
+  const card = $("testResultCard");
+  const container = $("testResult");
+
+  container.innerHTML = "";
+
+  if (testRes === undefined) {
+    card.classList.add("is-hidden");
+    return;
+  }
+
+  card.classList.remove("is-hidden");
+
+  if (testRes === "ok") {
+    container.appendChild(el("div", "value test-result-pass", "Passed"));
+    return;
+  }
+
+  container.appendChild(
+    el("div", "value test-result-fail", `Expected: ${testRes.expected}`),
+  );
+  container.appendChild(
+    el("div", "value test-result-fail", `Got: ${testRes.got}`),
+  );
 }
 
 /*
@@ -456,21 +687,26 @@ function renderJumpTargets(jts) {
 
   container.innerHTML = "";
 
-  if (jts === null || jts === undefined || jts.length === 0) {
+  const targets = normalizeJts(jts);
+
+  if (targets === null || targets === undefined || targets.length === 0) {
     card.classList.add("is-hidden");
     return;
   }
 
   card.classList.remove("is-hidden");
-  $("jumpTargetsCount").textContent = jts.length;
+  $("jumpTargetsCount").textContent = targets.length;
 
-  jts.forEach((jumpTarget) => {
+  targets.forEach((jumpTarget) => {
     container.appendChild(renderJumpTargetItem(jumpTarget, true));
   });
 }
 
 function countLabel(values) {
-  return values === null || values === undefined ? "—" : values.length;
+  const normalized = normalizeValues(values);
+  return normalized === null || normalized === undefined
+    ? "—"
+    : normalized.length;
 }
 
 function emptyValue(text, noState = false) {
@@ -576,6 +812,9 @@ function renderValues(elementId, values, previousValues = null) {
 
 function renderValuesInto(container, values, previousValues = null) {
   container.innerHTML = "";
+
+  values = normalizeValues(values);
+  previousValues = normalizeValues(previousValues);
 
   // `null` means there's no state at all here (e.g. the instruction
   // traps, returns, or is otherwise unreachable) — distinct from a
@@ -697,12 +936,24 @@ panelResizer.addEventListener("keydown", (event) => {
  * ------------------------------------------------------------------ */
 
 function loadTrace(parsed) {
-  if (!Array.isArray(parsed)) {
-    throw new Error("The trace must be a JSON array.");
+  // The trace file is `{ metadata, events }` (see abstract_trace.ml's
+  // `write_json`); a bare array is also accepted for older trace files.
+  const events = Array.isArray(parsed) ? parsed : parsed?.events;
+
+  if (!Array.isArray(events)) {
+    throw new Error(
+      "The trace must be a JSON array, or an object with an `events` array.",
+    );
   }
 
-  trace = parsed;
+  trace = events;
   selected = 0;
+
+  // All blocks start collapsed; selecting a step inside one (see the
+  // initial `selectState(0)` below) expands just its ancestor chain.
+  collapsedBlocks = new Set(
+    trace.flatMap((state, index) => (state.kind === "block_start" ? [index] : [])),
+  );
 
   renderList();
 
