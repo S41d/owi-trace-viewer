@@ -333,11 +333,15 @@ function renderRow(state, index, blockNode) {
   const rowEnd = el("span", "row-end");
 
   if (isWastEvent(state)) {
+    const outcome = assertOutcome(index, state);
+    if (outcome === "ok") {
+      content.appendChild(getTestPassBadge());
+    }
+
     content.appendChild(
       highlightWasm(el("code", "instr"), wastDisplayCmd(index, state)),
     );
 
-    const outcome = assertOutcome(index, state);
     if (outcome !== undefined && outcome !== "ok") {
       rowEnd.appendChild(getTestResultBadge(outcome));
     }
@@ -387,6 +391,16 @@ function getTestResultBadge(testRes) {
     testRes && typeof testRes === "object"
       ? `expected: ${testRes.expected}\ngot: ${testRes.got}`
       : String(testRes);
+  return badge;
+}
+
+/*
+ * A check-mark badge for a wast event whose assertion passed
+ * (`assertOutcome` returned "ok").
+ */
+function getTestPassBadge() {
+  const badge = el("span", "badge badge-pass row-badge", "✓");
+  badge.title = "passed";
   return badge;
 }
 
@@ -527,11 +541,15 @@ function selectState(index) {
     /*
      * A `br` jumps straight to its target: the "previous" state to diff
      * against is whatever came before the branch, two steps back, not
-     * the branch instruction's own (now-discarded) state.
+     * the branch instruction's own (now-discarded) state. `previousState`
+     * can also be a wast event (a block/assertion boundary), which has no
+     * `.instr` at all, so that check is skipped rather than crashing.
      */
     const diffAgainst = state.instr.startsWith("br ")
       ? null
-      : previousState && previousState.instr.startsWith("br")
+      : previousState &&
+          !isWastEvent(previousState) &&
+          previousState.instr.startsWith("br")
         ? previousState2
         : previousState;
 
@@ -572,7 +590,7 @@ function renderTestResult(testRes) {
   card.classList.remove("is-hidden");
 
   if (testRes === "ok") {
-    container.appendChild(el("div", "value test-result-pass", "Passed"));
+    container.appendChild(el("div", "value test-result-pass", "✓ Passed"));
     return;
   }
 

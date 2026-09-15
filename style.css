@@ -695,6 +695,11 @@ h1 {
     background: var(--error-bg);
 }
 
+.badge-pass {
+    color: var(--green);
+    background: var(--green-wash);
+}
+
 .values {
     display: flex;
     flex-direction: column;
