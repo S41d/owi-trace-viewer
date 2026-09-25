@@ -721,6 +721,18 @@ h1 {
     overflow-wrap: anywhere;
 }
 
+/*
+ * The index a keyed value (a `globals` or `locals` entry) is bound to,
+ * set apart from the value itself.
+ */
+.value-key {
+    color: var(--text-muted);
+}
+
+.value-key::after {
+    content: ": ";
+}
+
 .value.type-i32 {
     border-left: 7px solid var(--type-i32);
 }

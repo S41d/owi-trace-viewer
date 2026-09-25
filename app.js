@@ -116,19 +116,115 @@ function isAssertCmd(cmd) {
 }
 
 /*
- * `locals` (and, inside jump targets / merge inputs, any other state's
- * `locals`) is serialized as a JSON object keyed by local index rather
- * than an array (see `assoc_of_state` in abstract_trace.ml). Turning it
- * into a plain array of value strings — in ascending index order,
- * which JS guarantees for integer-like keys — lets the rest of the
- * rendering code stay unaware of the difference.
+ * Each state section is serialized in its own shape (see
+ * `assoc_of_state` in abstract_trace.ml): `stack` / `call_stack` as a
+ * JSON array, `locals` as a JSON object keyed by local index, and
+ * `globals` as a single string holding OCaml's printed form of the map.
+ * Normalizing all three into one array of `{ key, text }` entries —
+ * `key` being the index a map spells out explicitly, or `null` when
+ * position is the only identity — lets the rest of the rendering code
+ * stay unaware of the difference. Object keys come out in ascending
+ * index order, which JS guarantees for integer-like keys.
  */
 function normalizeValues(values) {
-  if (values === null || values === undefined || Array.isArray(values)) {
+  if (values === null || values === undefined) {
     return values;
   }
 
-  return Object.values(values);
+  if (typeof values === "string") {
+    return parseValueMap(values);
+  }
+
+  // `locals` is index-keyed (see above), so its entries carry that key
+  // the same way a parsed `globals` map does; `stack` / `call_stack`
+  // are plain arrays with no identity beyond position.
+  if (Array.isArray(values)) {
+    return values.map((value) => ({ key: null, text: String(value) }));
+  }
+
+  return Object.entries(values).map(([key, value]) => ({
+    key,
+    text: String(value),
+  }));
+}
+
+/*
+ * Parses a printed map — "{0 -> i32 ...; 1 -> i64 ...}", the form
+ * `globals` arrives in — into its entries.
+ *
+ * Splitting can't just be `split(";")` / `split("->")`: a value is
+ * itself a printed symbolic expression that can carry nested brackets
+ * ("i32 {0}", "(i32.add {0} {1})"), so separators only count at bracket
+ * depth 0.
+ */
+function parseValueMap(text) {
+  const trimmed = text.trim();
+  const body =
+    trimmed.startsWith("{") && trimmed.endsWith("}")
+      ? trimmed.slice(1, -1)
+      : trimmed;
+
+  if (body.trim() === "") return [];
+
+  return splitTopLevel(body, ";").map((entry) => {
+    const [key, value] = splitTopLevelOnce(entry, "->");
+
+    // An entry that isn't a "key -> value" binding at all (an
+    // unexpected printer format) is still worth showing verbatim.
+    return value === null
+      ? { key: null, text: entry.trim() }
+      : { key: key.trim(), text: value.trim() };
+  });
+}
+
+/*
+ * Bracket nesting depth change at `char`, shared by the two splitters
+ * below. Quoting isn't handled — printed values are bare symbolic
+ * terms, never strings.
+ */
+function depthDelta(char) {
+  if (char === "{" || char === "(" || char === "[") return 1;
+  if (char === "}" || char === ")" || char === "]") return -1;
+  return 0;
+}
+
+function splitTopLevel(text, separator) {
+  const parts = [];
+  let depth = 0;
+  let start = 0;
+
+  for (let i = 0; i < text.length; i++) {
+    if (depth === 0 && text.startsWith(separator, i)) {
+      parts.push(text.slice(start, i));
+      i += separator.length - 1;
+      start = i + 1;
+      continue;
+    }
+
+    depth += depthDelta(text[i]);
+  }
+
+  parts.push(text.slice(start));
+  return parts;
+}
+
+/*
+ * Like `splitTopLevel`, but stops at the first separator and returns
+ * `[before, after]` — or `[text, null]` when there is none, so callers
+ * can tell "no separator" apart from "empty right-hand side".
+ */
+function splitTopLevelOnce(text, separator) {
+  let depth = 0;
+
+  for (let i = 0; i < text.length; i++) {
+    if (depth === 0 && text.startsWith(separator, i)) {
+      return [text.slice(0, i), text.slice(i + separator.length)];
+    }
+
+    depth += depthDelta(text[i]);
+  }
+
+  return [text, null];
 }
 
 /*
@@ -855,20 +951,33 @@ function renderValuesInto(container, values, previousValues = null) {
   }
 
   values.forEach((value, index) => {
-    const text = String(value);
-    const item = el("div", "value", text);
+    const item = el("div", "value");
+
+    // An entry from a printed map (`globals`) is bound to an index the
+    // trace names explicitly, so show it; a purely positional value
+    // (`stack`, `call_stack`) has no such name.
+    if (value.key !== null) {
+      item.appendChild(el("span", "value-key", value.key));
+    }
+    item.appendChild(el("span", "value-text", value.text));
 
     const type = ["i32", "i64", "f32", "f64", "v128"].find((t) =>
-      text.startsWith(t),
+      value.text.startsWith(t),
     );
     if (type) item.classList.add(`type-${type}`);
 
     /*
-     * Highlight this value if it didn't exist at this position before,
-     * or if the value at this position changed.
+     * Highlight this value if it didn't exist before, or if it changed.
+     * Keyed entries are matched by key rather than by position, so the
+     * diff stays meaningful even when a binding appears or disappears
+     * partway through the map.
      */
-    const previousValue = previousValues?.[index];
-    if (previousValues && previousValue !== value) {
+    const previousValue =
+      value.key !== null
+        ? previousValues?.find((previous) => previous.key === value.key)
+        : previousValues?.[index];
+
+    if (previousValues && previousValue?.text !== value.text) {
       item.classList.add(previousValue === undefined ? "added" : "changed");
     }
 
