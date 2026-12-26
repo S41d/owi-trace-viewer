@@ -46,6 +46,14 @@ let blockWidens = {};
  */
 let showUnchangedValues = false;
 
+/*
+ * Map of term name -> how that term was computed, `{ parts, operands }`
+ * (see collectDefinitions), and the reverse: term name -> names of the
+ * terms computed directly from it. Rebuilt when a trace is loaded.
+ */
+let termDefinitions = new Map();
+let termUses = new Map();
+
 /* ------------------------------------------------------------------
  * Helpers
  * ------------------------------------------------------------------ */
@@ -145,8 +153,8 @@ function isAssertCmd(cmd) {
  * `assoc_of_state` in abstract_trace.ml): `stack` / `call_stack` as a
  * JSON array, `locals` as a JSON object keyed by local index, and
  * `globals` as a single string holding OCaml's printed form of the map.
- * Normalizing all three into one array of `{ key, text }` entries —
- * `key` being the index a map spells out explicitly, or `null` when
+ * Normalizing all three into one array of `{ key, text, term }` entries —
+ * `text` and `term` coming from `parseValue`, and `key` being the index a map spells out explicitly, or `null` when
  * position is the only identity — lets the rest of the rendering code
  * stay unaware of the difference. Object keys come out in ascending
  * index order, which JS guarantees for integer-like keys.
@@ -164,13 +172,36 @@ function normalizeValues(values) {
   // the same way a parsed `globals` map does; `stack` / `call_stack`
   // are plain arrays with no identity beyond position.
   if (Array.isArray(values)) {
-    return values.map((value) => ({ key: null, text: String(value) }));
+    return values.map((value) => ({ key: null, ...parseValue(value) }));
   }
 
   return Object.entries(values).map(([key, value]) => ({
     key,
-    text: String(value),
+    ...parseValue(value),
   }));
+}
+
+/*
+ * Splits a printed value into its readable part and the name of the Codex
+ * term behind it, which is also its name in the context:
+ *
+ *   "i32 <(B:18)> (value {0; 2})"  ->  text "i32 {0; 2}", term "B:18"
+ *   "i32 (bin32 2) (value {2})"    ->  text "i32 {2}",    term null
+ *
+ * A constant's term is the constant itself, which the context doesn't list.
+ * Values printed without their term ("i32 {0; 2}", as in older traces) are
+ * kept as they are.
+ */
+function parseValue(printed) {
+  const text = String(printed);
+  const match = text.match(/^(\w+)\s+(<\(\w:\d+\)>|\(.*?\))\s+\(value\s+(.*)\)$/s);
+  if (!match) return { text, term: null };
+
+  const [, type, symbol, value] = match;
+  return {
+    text: `${type} ${value}`,
+    term: symbol.match(/^<\((.*)\)>$/)?.[1] ?? null,
+  };
 }
 
 /*
@@ -197,8 +228,8 @@ function parseValueMap(text) {
     // An entry that isn't a "key -> value" binding at all (an
     // unexpected printer format) is still worth showing verbatim.
     return value === null
-      ? { key: null, text: entry.trim() }
-      : { key: key.trim(), text: value.trim() };
+      ? { key: null, ...parseValue(entry.trim()) }
+      : { key: key.trim(), ...parseValue(value.trim()) };
   });
 }
 
@@ -805,6 +836,211 @@ function toggleBlock(startIndex) {
 }
 
 /* ------------------------------------------------------------------
+ * Term definitions
+ * ------------------------------------------------------------------ */
+
+const INFIX_OPERATORS = {
+  add: "+",
+  sub: "-",
+  mul: "*",
+  div: "/",
+  rem: "%",
+  and: "&",
+  or: "|",
+  xor: "^",
+  shl: "<<",
+  shr: ">>",
+  eq: "==",
+  ne: "!=",
+  lt: "<",
+  le: "<=",
+  gt: ">",
+  ge: ">=",
+};
+
+const SIGNEDNESS = { s: " (signed)", u: " (unsigned)" };
+
+/*
+ * The state a trace event leaves behind, or `null` if there isn't one.
+ */
+function stateAfter(index) {
+  const event = trace[index];
+  if (!event || isWastEvent(event)) return null;
+
+  const state = event.kind === "widen" ? widenResult(index) : event;
+  return Array.isArray(state?.stack) ? state : null;
+}
+
+/*
+ * Every value in a state, labelled with where it lives.
+ */
+function stateSlots(state) {
+  return [
+    ["local", state?.locals],
+    ["global", state?.globals],
+    ["stack", state?.stack],
+  ].flatMap(([section, values]) =>
+    (normalizeValues(values) ?? []).map((value, position) => ({
+      label: `${section} ${value.key ?? position}`,
+      value,
+    })),
+  );
+}
+
+/*
+ * A value as an operand: its term, or for a constant the bare constant
+ * ("i32 {2}" -> "2").
+ */
+function operandPart(value) {
+  if (value.term !== null) return { term: value.term };
+  return value.text.replace(/^\w+\s+/, "").replace(/^\{([^;{}]*)\}$/, "$1");
+}
+
+/*
+ * What an instruction computed, as `{ term, parts }`: it popped its operands
+ * off `before` and pushed the result. `null` for instructions that don't
+ * compute a new value from the stack.
+ */
+function instructionDefinition(instr, before, after) {
+  const match = instr.match(/^(?:(?:i32|i64|f32|f64|v128|\w+x\d+)\.(\S+)|(select)\b)/);
+  if (!match || !before || !after) return null;
+
+  const operation = match[1] ?? match[2];
+  if (/const|store/.test(operation)) return null;
+
+  const stackBefore = normalizeValues(before.stack);
+  const stackAfter = normalizeValues(after.stack);
+  const result = stackAfter.at(-1);
+  const arity = stackBefore.length - stackAfter.length + 1;
+  if (!result || result.term === null || arity < 1) return null;
+
+  const operands = stackBefore.slice(-arity).map(operandPart);
+  const [, name, sign] = operation.match(/^([a-z]+?)(?:_([su]))?$/) ?? [];
+  const infix = INFIX_OPERATORS[name];
+
+  const parts =
+    infix && arity === 2
+      ? [operands[0], ` ${infix} `, operands[1], SIGNEDNESS[sign] ?? ""]
+      : [
+          `${match[0]}(`,
+          ...operands.flatMap((operand, i) => (i > 0 ? [", ", operand] : [operand])),
+          ")",
+        ];
+
+  return { term: result.term, parts };
+}
+
+/*
+ * Works out how each term was computed. The trace only names terms, but a
+ * term never changes once created, so the step where it first appears says
+ * where it comes from: an instruction's operands, a loop's widening, or
+ * branches joining. Terms that only ever show up in the context (such as the
+ * boolean behind a comparison) are never in a state, so they get none.
+ */
+function collectDefinitions() {
+  termDefinitions = new Map();
+  termUses = new Map();
+
+  const define = (term, parts) => {
+    if (term === null || termDefinitions.has(term)) return;
+
+    const operands = parts.flatMap((part) => (part.term ? [part.term] : []));
+    // Codex can simplify a result to one of its operands ("x + 0").
+    if (operands.includes(term)) return;
+
+    termDefinitions.set(term, { parts, operands });
+    operands.forEach((operand) => {
+      if (!termUses.has(operand)) termUses.set(operand, new Set());
+      termUses.get(operand).add(term);
+    });
+  };
+
+  let before = null;
+
+  trace.forEach((event, index) => {
+    const after = stateAfter(index);
+
+    if (event.kind === "step" && !isWastEvent(event)) {
+      const definition = instructionDefinition(event.instr, before, after);
+      if (definition) define(definition.term, definition.parts);
+    }
+
+    if (event.kind === "widen") {
+      const iteration = loopWidensFor(index).indexOf(index) + 1;
+      stateSlots(widenInput(event, "next")).forEach(({ label, value }) => {
+        define(value.term, [
+          `${label} after iteration ${iteration}, joined with its initial value`,
+        ]);
+      });
+      stateSlots(after).forEach(({ label, value }) => {
+        define(value.term, [`${label} at the start of an iteration, after widening`]);
+      });
+    }
+
+    if (event.kind === "join") {
+      const [left, right] = (event.inputs ?? []).map((input) =>
+        new Map(stateSlots(input.state).map(({ label, value }) => [label, value])),
+      );
+      stateSlots(after).forEach(({ label, value }) => {
+        const a = left?.get(label);
+        const b = right?.get(label);
+        if (a && b) {
+          define(value.term, [operandPart(a), " or ", operandPart(b), ", depending on the branch"]);
+        }
+      });
+    }
+
+    stateSlots(after).forEach(({ label, value }) => {
+      define(value.term, [
+        event.kind === "block_end"
+          ? `${label}, joined at the end of ${event.instr}`
+          : `introduced at step ${event.id}, ${event.instr}`,
+      ]);
+    });
+
+    before = after;
+  });
+}
+
+function definitionText(term) {
+  const definition = termDefinitions.get(term);
+  if (!definition) return null;
+  return definition.parts.map((part) => part.term ?? part).join("");
+}
+
+/*
+ * Every term reachable from `term` through `next`, not counting itself.
+ */
+function followTerms(term, next) {
+  const reached = new Set();
+  const pending = [term];
+
+  while (pending.length > 0) {
+    for (const neighbor of next(pending.pop())) {
+      if (neighbor === term || reached.has(neighbor)) continue;
+      reached.add(neighbor);
+      pending.push(neighbor);
+    }
+  }
+
+  return reached;
+}
+
+/*
+ * The terms `term` was computed from, directly or through other terms.
+ */
+function termDependencies(term) {
+  return followTerms(term, (name) => termDefinitions.get(name)?.operands ?? []);
+}
+
+/*
+ * The terms computed from `term`, directly or through other terms.
+ */
+function termUsers(term) {
+  return followTerms(term, (name) => termUses.get(name) ?? []);
+}
+
+/* ------------------------------------------------------------------
  * State details
  * ------------------------------------------------------------------ */
 
@@ -1001,8 +1237,105 @@ function renderContext(context) {
   }
 
   card.classList.remove("is-hidden");
-  $("context").textContent = context;
+
+  const container = $("context");
+  const parsed = parseContext(context);
+
+  // An unexpected printer format is still worth showing verbatim.
+  if (parsed === null) {
+    container.textContent = context;
+    return;
+  }
+
+  container.innerHTML = "";
+  const header = el("span", "context-id", "Context id ");
+  header.appendChild(el("strong", "", parsed.id));
+  if (termDefinitions.size > 0) {
+    const legend = el("span", "context-legend");
+    legend.appendChild(el("span", "legend-dependency", "depends on"));
+    legend.appendChild(el("span", "legend-user", "used by"));
+    legend.title = "Point at a value to see what it depends on and what uses it";
+    header.appendChild(legend);
+  }
+  container.appendChild(header);
+
+  if (parsed.entries.length === 0) {
+    container.appendChild(el("span", "context-empty", "empty"));
+  }
+
+  parsed.entries.forEach(({ term, value }) => {
+    const row = el("span", "context-entry");
+    row.dataset.term = term;
+    row.appendChild(el("span", "term-name", term));
+    row.appendChild(el("span", "context-entry-value", value));
+
+    const definition = termDefinitions.get(term);
+    if (definition) {
+      const formula = el("span", "context-entry-definition", "= ");
+      definition.parts.forEach((part) => {
+        if (part.term) {
+          const operand = el("span", "term-name", part.term);
+          operand.dataset.term = part.term;
+          formula.appendChild(operand);
+        } else {
+          formula.append(part);
+        }
+      });
+      row.appendChild(formula);
+    }
+    container.appendChild(row);
+  });
 }
+
+/*
+ * Parses a printed context, "Context{id=4, <(B:18)> -> {0; 2} ...}", into
+ * its id and its `{ term, value }` entries. Entries are separated by ";" or
+ * a newline depending on their type, so they're split on where the next one
+ * starts instead. `null` if the text isn't in this form.
+ */
+function parseContext(text) {
+  const match = text.trim().match(/^Context\{id=(\d+),\s*(.*)\}$/s);
+  if (!match) return null;
+
+  const [, id, rawBody] = match;
+  const body = rawBody.trim();
+  if (body === "<empty>") return { id, entries: [] };
+
+  const starts = [...body.matchAll(/<\((\w:\d+)\)> -> /g)];
+  if (starts.length === 0 || starts[0].index !== 0) return null;
+
+  const entries = starts.map((start, i) => ({
+    term: start[1],
+    value: body
+      .slice(start.index + start[0].length, starts[i + 1]?.index)
+      .trim()
+      .replace(/;$/, ""),
+  }));
+
+  return { id, entries };
+}
+
+/*
+ * Pointing at a value, or at a context entry, highlights everything in the
+ * details panel that shares its term, and in two other colors the terms it
+ * depends on and the terms that use it. Term names stay unique for the
+ * whole trace, so matching on the name alone is safe.
+ */
+function highlightTerm(term) {
+  const dependencies = termDependencies(term);
+  const users = termUsers(term);
+
+  document.querySelectorAll(".details-panel [data-term]").forEach((node) => {
+    node.classList.toggle("is-linked", node.dataset.term === term);
+    node.classList.toggle("is-dependency", dependencies.has(node.dataset.term));
+    node.classList.toggle("is-user", users.has(node.dataset.term));
+  });
+}
+
+$("details").addEventListener("mouseover", (event) => {
+  highlightTerm(event.target.closest("[data-term]")?.dataset.term);
+});
+$("details").addEventListener("mouseleave", () => highlightTerm(undefined));
 
 /*
  * Warnings raised by the interpreter's post-hoc invariant checks (e.g.
@@ -1462,6 +1795,15 @@ function renderValuesInto(container, values, previousValues = null) {
     }
     item.appendChild(el("span", "value-text", value.text));
 
+    // The value's name in the context (see `highlightTerm`).
+    if (value.term !== null) {
+      item.dataset.term = value.term;
+      const name = el("span", "term-name", value.term);
+      const definition = definitionText(value.term);
+      if (definition) name.title = `${value.term} = ${definition}`;
+      item.appendChild(name);
+    }
+
     const type = ["i32", "i64", "f32", "f64", "v128"].find((t) =>
       value.text.startsWith(t),
     );
@@ -1620,6 +1962,7 @@ function loadTrace(parsed) {
   );
 
   renderList();
+  collectDefinitions();
 
   if (trace.length > 0) {
     selectState(0);
