@@ -496,6 +496,16 @@ h1 {
     line-height: 1.5;
 }
 
+/* Introduces the state below it, rather than standing in for one. */
+.no-state-banner.has-state {
+    margin-bottom: 14px;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: var(--text-muted);
+    font-style: normal;
+}
+
 .state-grid {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
@@ -1192,4 +1202,129 @@ h1 {
     font-weight: 650;
     text-transform: uppercase;
     letter-spacing: 0.06em;
+}
+
+/* ----------------------------------------------------------------------
+ * Value evolution across loop iterations
+ * ---------------------------------------------------------------------- */
+
+.evolution-scroll {
+    position: relative;
+    overflow-x: auto;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+}
+
+.evolution-table {
+    width: 100%;
+    /* Not "collapse": borders would scroll away from the sticky column. */
+    border-collapse: separate;
+    border-spacing: 0;
+    font:
+        12px/1.4 ui-monospace,
+        SFMono-Regular,
+        Menlo,
+        Consolas,
+        monospace;
+}
+
+.evolution-table th,
+.evolution-table td {
+    min-width: 130px;
+    padding: 8px 10px;
+    border-left: 1px solid var(--border);
+    text-align: left;
+    vertical-align: top;
+    overflow-wrap: anywhere;
+}
+
+.evolution-table tbody th,
+.evolution-table tbody td {
+    border-top: 1px solid var(--border);
+}
+
+/* The value's name stays in view while iterations scroll past it. */
+.evolution-table th:first-child {
+    position: sticky;
+    left: 0;
+    z-index: 1;
+    min-width: 80px;
+    border-left: 0;
+    background: var(--surface-card);
+    color: var(--text-muted);
+    font-weight: 650;
+    white-space: nowrap;
+}
+
+.evolution-table thead th {
+    background: var(--surface-inset);
+    white-space: nowrap;
+}
+
+.evolution-table thead th.active {
+    background: var(--accent-soft);
+    box-shadow: inset 0 2px 0 var(--accent);
+}
+
+.evolution-table th button {
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: var(--accent-strong);
+    font: inherit;
+    font-weight: 650;
+    cursor: pointer;
+}
+
+.evolution-table th button:hover {
+    text-decoration: underline;
+}
+
+.evolution-table th button:focus-visible,
+.evolution-toggle:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+}
+
+.evolution-table .badge {
+    margin-left: 8px;
+}
+
+/* A change gets a thin mark; in the selected iteration, a full highlight. */
+.evolution-table .is-changed {
+    box-shadow: inset 2px 0 0 var(--amber);
+}
+
+.evolution-table .is-current {
+    background: var(--accent-soft);
+}
+
+.evolution-table .is-current.is-changed {
+    background: var(--amber-wash);
+    box-shadow: inset 0 0 0 2px var(--amber);
+    font-weight: 650;
+}
+
+.evolution-table .is-same {
+    color: var(--text-dim);
+}
+
+.evolution-note {
+    color: var(--text-muted);
+    font-size: 13px;
+}
+
+.evolution-toggle {
+    margin-top: 10px;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: var(--text-muted);
+    font-size: 12px;
+    text-decoration: underline;
+    cursor: pointer;
+}
+
+.evolution-toggle:hover {
+    color: var(--text);
 }

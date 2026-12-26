@@ -34,6 +34,18 @@ let blockAncestors = {};
  */
 let blockEndStart = {};
 
+/*
+ * Map of block_start trace index -> indices of the widen events directly
+ * inside that block, one per completed loop iteration. Rebuilt every time
+ * we render the list (see buildTree).
+ */
+let blockWidens = {};
+
+/*
+ * Whether the value evolution table also lists values that never change.
+ */
+let showUnchangedValues = false;
+
 /* ------------------------------------------------------------------
  * Helpers
  * ------------------------------------------------------------------ */
@@ -324,6 +336,7 @@ function assertOutcome(index, state) {
 function buildTree(traceData) {
   blockAncestors = {};
   blockEndStart = {};
+  blockWidens = {};
 
   let i = 0;
 
@@ -362,6 +375,9 @@ function buildTree(traceData) {
         return nodes;
       } else {
         blockAncestors[i] = ancestors;
+        if (state.kind === "widen" && ancestors.length > 0) {
+          (blockWidens[ancestors.at(-1)] ??= []).push(i);
+        }
         nodes.push({ type: "step", state, index: i });
         i++;
       }
@@ -792,6 +808,50 @@ function toggleBlock(startIndex) {
  * State details
  * ------------------------------------------------------------------ */
 
+function widenInput(state, name) {
+  return state.inputs?.find((input) => input.name === name)?.state ?? null;
+}
+
+/*
+ * The state a widen event produced. The next iteration starts from it, so
+ * the loop's next widen lists it as its "previous" input. A converged widen
+ * changes nothing, so there it's this widen's own "previous". `null` when
+ * the trace has no later widen to read it from.
+ */
+function widenResult(index) {
+  if (trace[index].converged === true) {
+    return widenInput(trace[index], "previous");
+  }
+
+  const widens = loopWidensFor(index);
+  const nextWiden = widens[widens.indexOf(index) + 1];
+  return nextWiden === undefined ? null : widenInput(trace[nextWiden], "previous");
+}
+
+/*
+ * The line above the state cards: what the state is when that isn't
+ * obvious (a widen's), or why there isn't one. Empty for a plain step.
+ */
+function stateNote(index, hasState) {
+  const state = trace[index];
+
+  if (state.kind === "widen") {
+    if (!hasState) return "The trace doesn't record the state after this widen.";
+    if (state.converged === true) {
+      return "Fixpoint reached: this iteration added nothing new, so the loop stops here.";
+    }
+    const iteration = loopWidensFor(index).indexOf(index) + 1;
+    return `State after widening, which iteration ${iteration + 1} starts from.`;
+  }
+
+  if (hasState) return "";
+  if (isWastEvent(state)) return "Script commands have no machine state.";
+  if (Object.keys(state.jts ?? {}).length > 0) {
+    return "With these values, this step always jumps, so execution never falls through to the next one.";
+  }
+  return "Execution doesn't continue past this step, so there is no state after it.";
+}
+
 function findRow(index) {
   return document.querySelector(`.trace-row[data-index="${index}"]`);
 }
@@ -833,11 +893,19 @@ function selectState(index) {
   sizeInstructionText($("instruction"), instructionText);
   $("instrId").textContent = isWast ? `id ${state.id}` : `instr_id ${state.instr_id}`;
 
+  // A widen event doesn't record its own result, but it can be found
+  // elsewhere in the trace (see `widenResult`).
+  const isWiden = state.kind === "widen";
+  const shownState = isWiden ? widenResult(index) : state;
+
   // `null` means the instruction has no successor state at all (it
   // traps, returns, or this path is unreachable): show a single
   // banner instead of four cards each individually saying so.
-  const hasState = state.stack !== null && state.stack !== undefined;
-  $("noStateBanner").classList.toggle("is-hidden", hasState);
+  const hasState = shownState?.stack !== null && shownState?.stack !== undefined;
+  const note = stateNote(index, hasState);
+  $("noStateBanner").textContent = note;
+  $("noStateBanner").classList.toggle("is-hidden", note === "");
+  $("noStateBanner").classList.toggle("has-state", hasState);
   $("stateSections").classList.toggle("is-hidden", !hasState);
 
   if (hasState) {
@@ -847,8 +915,12 @@ function selectState(index) {
      * the branch instruction's own (now-discarded) state. `previousState`
      * can also be a wast event (a block/assertion boundary), which has no
      * `.instr` at all, so that check is skipped rather than crashing.
+     * A widen's result is compared with the state its iteration began
+     * from, so what stands out is what widening changed.
      */
-    const diffAgainst = state.instr.startsWith("br ")
+    const diffAgainst = isWiden
+      ? widenInput(state, "previous")
+      : state.instr.startsWith("br ")
       ? null
       : previousState &&
           !isWastEvent(previousState) &&
@@ -856,20 +928,21 @@ function selectState(index) {
         ? previousState2
         : previousState;
 
-    renderValues("stack", state.stack, diffAgainst?.stack);
-    renderValues("locals", state.locals, diffAgainst?.locals);
-    renderValues("callStack", state.call_stack, diffAgainst?.call_stack);
-    renderValues("globals", state.globals, diffAgainst?.globals);
+    renderValues("stack", shownState.stack, diffAgainst?.stack);
+    renderValues("locals", shownState.locals, diffAgainst?.locals);
+    renderValues("callStack", shownState.call_stack, diffAgainst?.call_stack);
+    renderValues("globals", shownState.globals, diffAgainst?.globals);
 
-    $("stackCount").textContent = countLabel(state.stack);
-    $("localsCount").textContent = countLabel(state.locals);
-    $("callStackCount").textContent = countLabel(state.call_stack);
-    $("globalsCount").textContent = countLabel(state.globals);
+    $("stackCount").textContent = countLabel(shownState.stack);
+    $("localsCount").textContent = countLabel(shownState.locals);
+    $("callStackCount").textContent = countLabel(shownState.call_stack);
+    $("globalsCount").textContent = countLabel(shownState.globals);
   }
 
   renderWarnings(state.warnings);
   renderContext(state.context);
-  renderMergeInputs(state);
+  renderEvolution(index);
+  renderMergeInputs(state, index);
   renderJumpTargets(state.jts);
   renderTestResult(assertOutcome(index, state));
 }
@@ -957,6 +1030,200 @@ function renderWarnings(warnings) {
 }
 
 /*
+ * The widen events of the loop that `index` belongs to, when it's the
+ * loop's own start or end row, or one of its widen events. Empty for
+ * everything else.
+ */
+function loopWidensFor(index) {
+  let start = index;
+  if (trace[index].kind === "block_end") start = blockEndStart[index];
+  if (trace[index].kind === "widen") start = blockAncestors[index]?.at(-1);
+  return blockWidens[start] ?? [];
+}
+
+/*
+ * One row per local / global / stack slot, holding its printed value at
+ * the start of each iteration (`null` where it doesn't exist).
+ *
+ * A widen event records no resulting state, but its "previous" input is
+ * the state that iteration started from: the interpreter widens it with
+ * the state at the loop's back edge, then runs the next iteration from the
+ * result. So on a converged widen, "previous" is the fixpoint itself.
+ */
+function collectEvolution(widens) {
+  const rows = new Map();
+
+  widens.forEach((widenIndex, column) => {
+    const start = trace[widenIndex].inputs?.find(
+      (input) => input.name === "previous",
+    )?.state;
+
+    [
+      ["local", start?.locals],
+      ["global", start?.globals],
+      ["stack", start?.stack],
+    ].forEach(([section, values]) => {
+      (normalizeValues(values) ?? []).forEach((value, position) => {
+        const label = `${section} ${value.key ?? position}`;
+        if (!rows.has(label)) {
+          rows.set(label, { label, section, values: widens.map(() => null) });
+        }
+        rows.get(label).values[column] = value.text;
+      });
+    });
+  });
+
+  // A value first seen in a later iteration would otherwise come after
+  // the other sections' rows.
+  const order = ["local", "global", "stack"];
+  return [...rows.values()].sort(
+    (a, b) => order.indexOf(a.section) - order.indexOf(b.section),
+  );
+}
+
+/*
+ * Shows how a loop's values change from one iteration to the next.
+ */
+function renderEvolution(index) {
+  const card = $("evolutionCard");
+  const container = $("evolution");
+  const widens = loopWidensFor(index);
+
+  container.innerHTML = "";
+  card.classList.toggle("is-hidden", widens.length === 0);
+  if (widens.length === 0) return;
+
+  const isChanging = (row) =>
+    row.values.some((value) => value !== row.values[0]);
+
+  const rows = collectEvolution(widens);
+  const changing = rows.filter(isChanging);
+  const unchangedCount = rows.length - changing.length;
+  const visible = showUnchangedValues ? rows : changing;
+
+  if (changing.length === 0) {
+    container.appendChild(
+      el("p", "evolution-note", "No value changes between iterations."),
+    );
+  }
+
+  if (visible.length > 0) {
+    const scroller = el("div", "evolution-scroll");
+    const table = el("table", "evolution-table");
+
+    const headRow = el("tr");
+    const corner = el("th", "", "Value");
+    corner.scope = "col";
+    headRow.appendChild(corner);
+
+    let activeHeader = null;
+    widens.forEach((widenIndex, column) => {
+      const header = el("th", widenIndex === index ? "active" : "");
+      header.scope = "col";
+
+      const button = el("button", "", `Iteration ${column + 1}`);
+      button.type = "button";
+      button.title = "Go to the end of this iteration";
+      button.addEventListener("click", () => {
+        selectState(widenIndex);
+        // Selecting redraws this table; keep keyboard focus here.
+        $("evolution")
+          .querySelectorAll("th button")
+          [column]?.focus({ preventScroll: true });
+      });
+      header.appendChild(button);
+
+      if (trace[widenIndex].converged === true) {
+        header.appendChild(el("span", "badge badge-converged", "fixpoint"));
+      }
+      if (widenIndex === index) activeHeader = header;
+      headRow.appendChild(header);
+    });
+    const head = el("thead");
+    head.appendChild(headRow);
+    table.appendChild(head);
+
+    const body = el("tbody");
+    visible.forEach(({ label, values }) => {
+      const row = el("tr");
+      const name = el("th", "", label);
+      name.scope = "row";
+      row.appendChild(name);
+
+      values.forEach((value, column) => {
+        // Most cells here are changes, so they're only marked lightly,
+        // except in the selected iteration's column (see style.css).
+        const cell = el("td", "", value ?? "—");
+        if (column > 0) {
+          const isSame = value === values[column - 1];
+          cell.classList.add(isSame ? "is-same" : "is-changed");
+        }
+        cell.classList.toggle("is-current", widens[column] === index);
+        row.appendChild(cell);
+      });
+      body.appendChild(row);
+    });
+    table.appendChild(body);
+    scroller.appendChild(table);
+    container.appendChild(scroller);
+
+    // With many iterations, bring the selected one into view.
+    if (activeHeader) {
+      scroller.scrollLeft =
+        activeHeader.offsetLeft -
+        (scroller.clientWidth - activeHeader.offsetWidth) / 2;
+    }
+  }
+
+  if (unchangedCount > 0) {
+    const toggle = el(
+      "button",
+      "evolution-toggle",
+      showUnchangedValues
+        ? "Hide unchanged values"
+        : `Show ${unchangedCount} unchanged value${unchangedCount === 1 ? "" : "s"}`,
+    );
+    toggle.type = "button";
+    toggle.addEventListener("click", () => {
+      showUnchangedValues = !showUnchangedValues;
+      renderEvolution(index);
+      $("evolution").querySelector(".evolution-toggle").focus();
+    });
+    container.appendChild(toggle);
+  }
+}
+
+/*
+ * The label (and tooltip) for one merge input. The trace calls a widen's
+ * inputs "previous" and "next", which reads as if "next" were the next
+ * iteration's state; name them after the iteration they come from instead.
+ */
+function describeMergeInput(state, index, name) {
+  if (state.kind !== "widen") return { label: name };
+
+  const position = loopWidensFor(index).indexOf(index);
+  const iteration = position === -1 ? "iteration" : `iteration ${position + 1}`;
+
+  switch (name) {
+    case "previous":
+      return {
+        label: `Start of ${iteration}`,
+        title: "The state this iteration began with",
+      };
+
+    case "next":
+      return {
+        label: `After ${iteration}`,
+        title:
+          "The state when the loop jumps back, joined with the state the loop was first entered with",
+      };
+
+    default:
+      return { label: name };
+  }
+}
+
+/*
  * `inputs` is populated for "join" (branches merging back together,
  * e.g. after an if/else) and "widen" (one loop fixpoint iteration)
  * steps: the named states that were combined to produce this step's
@@ -964,7 +1231,7 @@ function renderWarnings(warnings) {
  * steps, `converged` additionally says whether this iteration reached
  * the fixpoint (the loop is about to exit) or will run another lap.
  */
-function renderMergeInputs(state) {
+function renderMergeInputs(state, index) {
   const card = $("mergeInputsCard");
   const container = $("mergeInputs");
   const convergedBadge = $("mergeInputsConverged");
@@ -980,7 +1247,7 @@ function renderMergeInputs(state) {
 
   card.classList.remove("is-hidden");
   $("mergeInputsTitle").textContent =
-    state.kind === "widen" ? "Widen inputs" : "Join inputs";
+    state.kind === "widen" ? "Before widening" : "Join inputs";
 
   if (state.kind === "widen" && typeof state.converged === "boolean") {
     convergedBadge.textContent = state.converged ? "converged" : "iterating";
@@ -989,12 +1256,20 @@ function renderMergeInputs(state) {
     );
   }
 
+  // A widen's inputs are the same state one lap apart, so mark what the
+  // lap changed. A join's are alternatives: neither comes before the other.
+  const previous =
+    state.kind === "widen"
+      ? state.inputs.find((input) => input.name === "previous")
+      : undefined;
+
   const expanded = true;
   state.inputs.forEach((input) => {
     container.appendChild(
       renderJumpTargetItem(
-        { label: input.name, states: [input.state] },
+        { ...describeMergeInput(state, index, input.name), states: [input.state] },
         expanded,
+        input === previous ? null : previous?.state,
       ),
     );
   });
@@ -1043,7 +1318,14 @@ function emptyValue(text, noState = false) {
   return node;
 }
 
-function renderJumpTargetItem(jumpTarget, expanded = false) {
+/*
+ * `previousState`, when given, is the state to highlight changes against.
+ */
+function renderJumpTargetItem(
+  jumpTarget,
+  expanded = false,
+  previousState = null,
+) {
   const states = jumpTarget.states || [];
 
   const header = el(
@@ -1051,6 +1333,7 @@ function renderJumpTargetItem(jumpTarget, expanded = false) {
     `jump-target-header ${expanded ? "is-expanded" : ""}`,
   );
   header.type = "button";
+  if (jumpTarget.title) header.title = jumpTarget.title;
   header.setAttribute("aria-expanded", String(expanded));
   header.appendChild(el("span", "chevron"));
   header.appendChild(el("span", "jump-target-label", jumpTarget.label));
@@ -1069,7 +1352,11 @@ function renderJumpTargetItem(jumpTarget, expanded = false) {
   const body = el("div", `jump-target-body ${expanded ? "" : "is-collapsed"}`);
   states.forEach((state, index) => {
     body.appendChild(
-      renderJumpTargetState(state, states.length > 1 ? index : null),
+      renderJumpTargetState(
+        state,
+        states.length > 1 ? index : null,
+        previousState,
+      ),
     );
   });
 
@@ -1085,7 +1372,7 @@ function renderJumpTargetItem(jumpTarget, expanded = false) {
   return item;
 }
 
-function renderJumpTargetState(state, stateIndex) {
+function renderJumpTargetState(state, stateIndex, previousState = null) {
   const wrap = el("div", "jump-target-state");
 
   if (stateIndex !== null) {
@@ -1102,16 +1389,16 @@ function renderJumpTargetState(state, stateIndex) {
   const grid = el("div", "jump-target-state-grid");
 
   [
-    ["Stack", state.stack],
-    ["Locals", state.locals],
-    ["Call stack", state.call_stack],
-    ["Globals", state.globals],
-  ].forEach(([title, values]) => {
+    ["Stack", state.stack, previousState?.stack],
+    ["Locals", state.locals, previousState?.locals],
+    ["Call stack", state.call_stack, previousState?.call_stack],
+    ["Globals", state.globals, previousState?.globals],
+  ].forEach(([title, values, previousValues]) => {
     const section = el("div", "jump-target-state-section");
     section.appendChild(el("div", "jump-target-state-title", title));
 
     const valuesContainer = el("div", "values");
-    renderValuesInto(valuesContainer, values);
+    renderValuesInto(valuesContainer, values, previousValues);
     section.appendChild(valuesContainer);
 
     grid.appendChild(section);
@@ -1437,8 +1724,8 @@ document.addEventListener("keydown", (event) => {
      * its block-start icon).
      */
     case "Enter":
-      // A focused iteration tab handles its own Enter.
-      if (target.closest?.(".loop-tab")) return;
+      // Focused iteration tabs and details buttons handle their own Enter.
+      if (target.closest?.(".loop-tab, .details-panel button")) return;
 
       if (trace[selected].kind === "block_start") {
         event.preventDefault();
