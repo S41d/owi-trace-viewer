@@ -54,6 +54,14 @@ let showUnchangedValues = false;
 let termDefinitions = new Map();
 let termUses = new Map();
 
+/*
+ * Map of term name -> trace indices of the steps that computed it (one per
+ * iteration, inside a loop), and of the instructions that took it off the
+ * stack. Both in trace order; rebuilt along with `termDefinitions`.
+ */
+let termProducers = new Map();
+let termConsumers = new Map();
+
 /* ------------------------------------------------------------------
  * Helpers
  * ------------------------------------------------------------------ */
@@ -657,7 +665,6 @@ function renderRow(state, index, blockNode) {
       rowEnd.appendChild(getTestResultBadge(outcome));
     }
 
-    rowEnd.appendChild(el("span", "row-instr-id", `#${state.id}`));
   } else {
     content.appendChild(highlightWasm(el("code", "instr"), state.instr));
 
@@ -671,8 +678,14 @@ function renderRow(state, index, blockNode) {
       rowEnd.appendChild(badge);
     }
 
-    rowEnd.appendChild(el("span", "row-instr-id", `#${state.instr_id}`));
   }
+
+  // The step number, as in the details panel. Not `instr_id`, which names
+  // the instruction in the program and so repeats on every loop iteration.
+  const stepId = el("span", "row-step-id", `#${state.id}`);
+  stepId.title = `Step ${state.id}`;
+  if (!isWastEvent(state)) stepId.title += ` · instr_id ${state.instr_id}`;
+  rowEnd.appendChild(stepId);
 
   content.appendChild(rowEnd);
   button.appendChild(content);
@@ -931,6 +944,28 @@ function instructionDefinition(instr, before, after) {
 }
 
 /*
+ * The values an instruction took off the stack to use them. `drop` only
+ * discards its operand, so it doesn't count.
+ */
+function consumedValues(instr, before, after) {
+  if (!before) return [];
+  const stack = normalizeValues(before.stack);
+
+  // These always take one value, and may leave no state behind to compare
+  // with (a branch that's always taken).
+  if (/^(?:local\.(?:set|tee)|global\.set|br_if|br_table|if)\b/.test(instr)) {
+    return stack.slice(-1);
+  }
+
+  const match = instr.match(/^(?:(?:i32|i64|f32|f64|v128|\w+x\d+)\.(\S+)|select\b)/);
+  if (!match || !after || /const/.test(match[1] ?? "")) return [];
+
+  const results = /store/.test(match[1] ?? "") ? 0 : 1;
+  const count = stack.length - after.stack.length + results;
+  return count > 0 ? stack.slice(-count) : [];
+}
+
+/*
  * Works out how each term was computed. The trace only names terms, but a
  * term never changes once created, so the step where it first appears says
  * where it comes from: an instruction's operands, a loop's widening, or
@@ -940,6 +975,14 @@ function instructionDefinition(instr, before, after) {
 function collectDefinitions() {
   termDefinitions = new Map();
   termUses = new Map();
+  termProducers = new Map();
+  termConsumers = new Map();
+
+  const record = (map, term, index) => {
+    if (term === null) return;
+    if (!map.has(term)) map.set(term, []);
+    if (map.get(term).at(-1) !== index) map.get(term).push(index);
+  };
 
   const define = (term, parts) => {
     if (term === null || termDefinitions.has(term)) return;
@@ -962,7 +1005,17 @@ function collectDefinitions() {
 
     if (event.kind === "step" && !isWastEvent(event)) {
       const definition = instructionDefinition(event.instr, before, after);
-      if (definition) define(definition.term, definition.parts);
+      if (definition) {
+        define(definition.term, definition.parts);
+        const isOperand = definition.parts.some((part) => part.term === definition.term);
+        if (!isOperand) record(termProducers, definition.term, index);
+      }
+    }
+
+    if (!isWastEvent(event) && (event.kind === "step" || event.kind === "block_start")) {
+      consumedValues(event.instr, before, after).forEach((value) => {
+        record(termConsumers, value.term, index);
+      });
     }
 
     if (event.kind === "widen") {
@@ -971,9 +1024,18 @@ function collectDefinitions() {
         define(value.term, [
           `${label} after iteration ${iteration}, joined with its initial value`,
         ]);
+        if (!termProducers.has(value.term)) record(termProducers, value.term, index);
       });
       stateSlots(after).forEach(({ label, value }) => {
         define(value.term, [`${label} at the start of an iteration, after widening`]);
+
+        // Each widening starts another iteration with the same loop variable,
+        // except the last, which found there was nothing left to change.
+        const isLoopVariable =
+          termProducers.get(value.term)?.every((i) => trace[i].kind === "widen") ?? true;
+        if (isLoopVariable && event.converged !== true) {
+          record(termProducers, value.term, index);
+        }
       });
     }
 
@@ -984,7 +1046,8 @@ function collectDefinitions() {
       stateSlots(after).forEach(({ label, value }) => {
         const a = left?.get(label);
         const b = right?.get(label);
-        if (a && b) {
+        if (a && b && value.term !== a.term && value.term !== b.term) {
+          record(termProducers, value.term, index);
           define(value.term, [operandPart(a), " or ", operandPart(b), ", depending on the branch"]);
         }
       });
@@ -996,10 +1059,62 @@ function collectDefinitions() {
           ? `${label}, joined at the end of ${event.instr}`
           : `introduced at step ${event.id}, ${event.instr}`,
       ]);
+      if (!termProducers.has(value.term)) record(termProducers, value.term, index);
     });
 
     before = after;
   });
+}
+
+/*
+ * The step that computed `term` as seen from `index`: a loop computes the
+ * same term once per iteration, so it's the last time before that point.
+ */
+function producerOf(term, index) {
+  const producers = termProducers.get(term) ?? [];
+  return producers.findLast((producer) => producer <= index) ?? producers[0];
+}
+
+/*
+ * The instructions using the value of `term` seen from `index`, up to the
+ * next time that term is computed.
+ */
+function consumersOf(term, index) {
+  const producer = producerOf(term, index);
+  if (producer === undefined) return [];
+
+  const next =
+    termProducers.get(term).find((other) => other > producer) ?? Infinity;
+  return (termConsumers.get(term) ?? []).filter(
+    (consumer) => consumer > producer && consumer < next,
+  );
+}
+
+/*
+ * A term's name, as a button leading to the step that computed it. Plain
+ * text if that step isn't known, or is the one already selected.
+ */
+function renderTermName(term) {
+  const definition = definitionText(term);
+  const producer = producerOf(term, selected);
+  const isLink = producer !== undefined && producer !== selected;
+
+  const name = el(isLink ? "button" : "span", "term-name", term);
+  const title = definition ? [`${term} = ${definition}`] : [];
+
+  if (isLink) {
+    name.type = "button";
+    title.push(`Click to go to step ${trace[producer].id}, which computed it`);
+    name.addEventListener("click", () => {
+      selectState(producer);
+      findRow(producer)?.scrollIntoView({ block: "nearest" });
+    });
+  } else if (producer === selected) {
+    title.push("Computed by this step");
+  }
+
+  name.title = title.join("\n");
+  return name;
 }
 
 function definitionText(term) {
@@ -1181,6 +1296,9 @@ function selectState(index) {
   renderMergeInputs(state, index);
   renderJumpTargets(state.jts);
   renderTestResult(assertOutcome(index, state));
+
+  // What was highlighted belonged to the step shown before.
+  highlightTerm(undefined);
 }
 
 /*
@@ -1266,7 +1384,7 @@ function renderContext(context) {
   parsed.entries.forEach(({ term, value }) => {
     const row = el("span", "context-entry");
     row.dataset.term = term;
-    row.appendChild(el("span", "term-name", term));
+    row.appendChild(renderTermName(term));
     row.appendChild(el("span", "context-entry-value", value));
 
     const definition = termDefinitions.get(term);
@@ -1274,7 +1392,7 @@ function renderContext(context) {
       const formula = el("span", "context-entry-definition", "= ");
       definition.parts.forEach((part) => {
         if (part.term) {
-          const operand = el("span", "term-name", part.term);
+          const operand = renderTermName(part.term);
           operand.dataset.term = part.term;
           formula.appendChild(operand);
         } else {
@@ -1330,12 +1448,44 @@ function highlightTerm(term) {
     node.classList.toggle("is-dependency", dependencies.has(node.dataset.term));
     node.classList.toggle("is-user", users.has(node.dataset.term));
   });
+
+  markInstructions(term);
+}
+
+/*
+ * Marks the trace rows behind a highlighted term: the step that computed it,
+ * the steps that computed its operands, and the instructions that use it.
+ * Only direct links, so that a long chain doesn't light up the whole list.
+ * Rows that aren't shown (a collapsed block, another tab) are left alone.
+ */
+function markInstructions(term) {
+  const marks = ["marks-origin", "marks-dependency", "marks-user"];
+  document
+    .querySelectorAll(marks.map((mark) => `.trace-row.${mark}`).join(", "))
+    .forEach((row) => row.classList.remove(...marks));
+
+  const producer = producerOf(term, selected);
+  if (producer === undefined) return;
+
+  findRow(producer)?.classList.add("marks-origin");
+  (termDefinitions.get(term)?.operands ?? []).forEach((operand) => {
+    findRow(producerOf(operand, producer))?.classList.add("marks-dependency");
+  });
+  consumersOf(term, selected).forEach((consumer) => {
+    findRow(consumer)?.classList.add("marks-user");
+  });
 }
 
 $("details").addEventListener("mouseover", (event) => {
   highlightTerm(event.target.closest("[data-term]")?.dataset.term);
 });
 $("details").addEventListener("mouseleave", () => highlightTerm(undefined));
+
+// The same for the keyboard, moving through the term names.
+$("details").addEventListener("focusin", (event) => {
+  highlightTerm(event.target.closest("[data-term]")?.dataset.term);
+});
+$("details").addEventListener("focusout", () => highlightTerm(undefined));
 
 /*
  * Warnings raised by the interpreter's post-hoc invariant checks (e.g.
@@ -1798,10 +1948,7 @@ function renderValuesInto(container, values, previousValues = null) {
     // The value's name in the context (see `highlightTerm`).
     if (value.term !== null) {
       item.dataset.term = value.term;
-      const name = el("span", "term-name", value.term);
-      const definition = definitionText(value.term);
-      if (definition) name.title = `${value.term} = ${definition}`;
-      item.appendChild(name);
+      item.appendChild(renderTermName(value.term));
     }
 
     const type = ["i32", "i64", "f32", "f64", "v128"].find((t) =>

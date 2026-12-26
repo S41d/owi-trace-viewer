@@ -349,9 +349,17 @@ h1 {
     gap: 8px;
     margin-left: auto;
     padding-left: 10px;
+
+    /* Pinned to the visible edge while a long row scrolls beneath, so it
+     * needs an opaque background: the panel's, with the row's own on top. */
+    position: sticky;
+    right: 10px;
+    background:
+        linear-gradient(var(--row-fill), var(--row-fill)),
+        var(--surface-alt);
 }
 
-.row-instr-id {
+.row-step-id {
     color: var(--text-dim);
     font:
         11px ui-monospace,
@@ -922,7 +930,8 @@ h1 {
     border: 0;
     border-bottom: 1px solid var(--divider);
 
-    background: transparent;
+    --row-fill: transparent;
+    background: var(--row-fill);
     color: inherit;
     text-align: left;
     cursor: pointer;
@@ -946,11 +955,11 @@ h1 {
 }
 
 .trace-row:hover {
-    background: var(--surface-hover);
+    --row-fill: var(--surface-hover);
 }
 
 .trace-row.active {
-    background: var(--surface-active);
+    --row-fill: var(--surface-active);
     box-shadow: inset 3px 0 0 var(--accent);
 }
 
@@ -959,11 +968,11 @@ h1 {
  */
 
 .trace-row.kind-block_start {
-    background: var(--accent-wash);
+    --row-fill: var(--accent-wash);
 }
 
 .trace-row.kind-block_end {
-    background: var(--accent-wash-strong);
+    --row-fill: var(--accent-wash-strong);
 }
 
 .trace-row.kind-block_start .instr {
@@ -983,11 +992,11 @@ h1 {
  */
 
 .trace-row.kind-join {
-    background: var(--join-wash);
+    --row-fill: var(--join-wash);
 }
 
 .trace-row.kind-widen {
-    background: var(--amber-wash);
+    --row-fill: var(--amber-wash);
 }
 
 .row-badge {
@@ -1367,9 +1376,24 @@ h1 {
     border-radius: 4px;
     background: var(--accent-soft);
     color: var(--accent-strong);
+    font-family: inherit;
     font-size: 12px;
     font-weight: 700;
+    line-height: inherit;
     white-space: nowrap;
+}
+
+button.term-name {
+    cursor: pointer;
+}
+
+button.term-name:hover {
+    text-decoration: underline;
+}
+
+button.term-name:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 1px;
 }
 
 .value .term-name {
@@ -1480,4 +1504,18 @@ h1 {
     border: 1px dotted var(--user);
     background: var(--user-wash);
     color: var(--user);
+}
+
+/* The instructions behind a highlighted term. Only a bar on the left edge:
+ * rows already use fills for the selected step, joins and widens. */
+.trace-row.marks-user {
+    box-shadow: inset 5px 0 0 var(--user);
+}
+
+.trace-row.marks-dependency {
+    box-shadow: inset 5px 0 0 var(--dependency);
+}
+
+.trace-row.marks-origin {
+    box-shadow: inset 5px 0 0 var(--accent);
 }
