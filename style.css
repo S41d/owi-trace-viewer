@@ -745,7 +745,7 @@ h1 {
 .value.type-f64 {
     border-left: 7px solid var(--type-f64);
 }
-.value-type-v128 {
+.value.type-v128 {
     border-left: 7px solid var(--type-v128);
 }
 

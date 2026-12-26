@@ -876,7 +876,7 @@ function selectState(index) {
 
 /*
  * `testRes` is the result of `assertOutcome`: "ok", a `{expected, got}`
- * mismatch, or `undefined` for anything that isn't a concluded assertion
+ * mismatch, a plain failure message, or `undefined` for anything that isn't a concluded assertion
  * (hidden entirely in that case).
  */
 function renderTestResult(testRes) {
@@ -894,6 +894,13 @@ function renderTestResult(testRes) {
 
   if (testRes === "ok") {
     container.appendChild(el("div", "value test-result-pass", "✓ Passed"));
+    return;
+  }
+
+  if (testRes === null || typeof testRes !== "object") {
+    container.appendChild(
+      el("div", "value test-result-fail", `Failed: ${testRes}`),
+    );
     return;
   }
 
@@ -1269,9 +1276,43 @@ panelResizer.addEventListener("keydown", (event) => {
  * JSON file loading
  * ------------------------------------------------------------------ */
 
+/*
+ * Parses a trace file's text. Owi writes JSON Lines: a metadata line,
+ * then one event per line (see abstract_trace.ml). Older traces are a
+ * single JSON document instead, either `{ metadata, events }` or a bare
+ * array of events.
+ */
+function parseTrace(text) {
+  try {
+    const parsed = JSON.parse(text);
+    if (Array.isArray(parsed) || Array.isArray(parsed?.events)) return parsed;
+  } catch {
+    // More than one JSON value: not a single document, so read it as lines.
+  }
+
+  const records = [];
+  text.split("\n").forEach((line, i) => {
+    if (line.trim() === "") return;
+
+    try {
+      records.push(JSON.parse(line));
+    } catch (error) {
+      throw new Error(`line ${i + 1}: ${error.message}`);
+    }
+  });
+
+  // Only events have a `kind`; the metadata line doesn't.
+  const hasMetadata = records.length > 0 && !records[0]?.kind;
+  const events = hasMetadata ? records.slice(1) : records;
+
+  if (hasMetadata && records[0]?.version === undefined) {
+    throw new Error("this doesn't look like an Owi trace.");
+  }
+
+  return events;
+}
+
 function loadTrace(parsed) {
-  // The trace file is `{ metadata, events }` (see abstract_trace.ml's
-  // `write_json`); a bare array is also accepted for older trace files.
   const events = Array.isArray(parsed) ? parsed : parsed?.events;
 
   if (!Array.isArray(events)) {
@@ -1309,13 +1350,7 @@ $("fileInput").addEventListener("change", async (event) => {
   }
 
   try {
-    const lines = (await file.text()).split("\n")
-    let events = []
-    for (let i = 1; i < lines.length; i++) {
-      const line = lines[i]
-      if (line != "") events.push(JSON.parse(lines[i]))
-    }
-    loadTrace(events);
+    loadTrace(parseTrace(await file.text()));
   } catch (error) {
     $("traceList").innerHTML = `
       <div class="error">
@@ -1333,7 +1368,7 @@ const embeddedTrace = $("embedded-trace");
 
 if (embeddedTrace) {
   try {
-    loadTrace(JSON.parse(embeddedTrace.textContent));
+    loadTrace(parseTrace(embeddedTrace.textContent));
   } catch (error) {
     $("traceList").innerHTML = `
       <div class="error">
