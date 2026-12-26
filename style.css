@@ -1078,3 +1078,118 @@ h1 {
     border-color: var(--amber);
     color: var(--amber);
 }
+
+/* ----------------------------------------------------------------------
+ * Per-block loop-iteration view (tab strip)
+ * ---------------------------------------------------------------------- */
+
+/* Small pill button on a loop block's start row, toggles the loop's
+   fixpoint iterations between plain rows and tabs. */
+.loop-toggle {
+    cursor: pointer;
+    flex: none;
+    border: 1px solid var(--border);
+    background: var(--surface-alt);
+    color: var(--text-muted);
+    border-radius: 6px;
+    padding: 2px 8px;
+    font-size: 10px;
+    font-weight: 650;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    transition:
+        background 0.15s,
+        border-color 0.15s,
+        color 0.15s;
+}
+
+.loop-toggle:hover {
+    background: var(--surface-hover);
+    border-color: var(--border-hover);
+    color: var(--text);
+}
+
+.loop-toggle:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 1px;
+}
+
+.loop-toggle.is-active {
+    background: var(--accent-soft);
+    border-color: var(--accent);
+    color: var(--accent-strong);
+}
+
+.loop-tab-group {
+    display: flex;
+    flex-direction: column;
+    border-bottom: 1px solid var(--divider);
+}
+
+.loop-tab-group-header {
+    padding: 8px 10px 6px;
+    font-size: 11px;
+    font-weight: 650;
+    text-transform: uppercase;
+    letter-spacing: 0.07em;
+    color: var(--text-muted);
+}
+
+.loop-tab-bar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    padding: 0 10px 8px;
+    border-bottom: 1px solid var(--divider);
+
+    /* Wrap many tabs onto several lines, instead of letting them widen
+     * the whole (max-content sized) `.trace-tree`. */
+    width: 0;
+    min-width: 100%;
+}
+
+.loop-tab {
+    cursor: pointer;
+    border: 1px solid var(--border);
+    background: var(--surface-alt);
+    color: var(--text);
+    border-radius: 8px;
+    padding: 6px 12px;
+    font-size: 12px;
+    font-weight: 550;
+    transition:
+        background 0.15s,
+        border-color 0.15s;
+}
+
+.loop-tab:hover {
+    background: var(--surface-hover);
+    border-color: var(--border-hover);
+}
+
+.loop-tab:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 1px;
+}
+
+.loop-tab.active {
+    background: var(--accent-soft);
+    border-color: var(--accent);
+    color: var(--accent-strong);
+}
+
+.loop-tab {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 2px;
+    text-align: left;
+    padding: 6px 10px;
+}
+
+.loop-tab-label {
+    font-size: 11px;
+    font-weight: 650;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+}

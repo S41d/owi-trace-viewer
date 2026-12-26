@@ -8,6 +8,19 @@ let selected = 0;
 let collapsedBlocks = new Set();
 
 /*
+ * Per-block loop-iteration tab view: a block's fixpoint iterations are
+ * rendered as a tab strip inside that block (see `renderLoopTabs`) when
+ * the block's own toggle button is active, instead of the plain rows.
+ */
+let tabModeBlocks = new Set();
+
+/*
+ * Map of block_start trace index -> position of the iteration tab that's
+ * open in that block, so it stays open while the selection is elsewhere.
+ */
+let activeLoopTabs = new Map();
+
+/*
  * Map of trace index -> array of ancestor block_start indices,
  * rebuilt every time we render the list (see buildTree).
  */
@@ -360,6 +373,157 @@ function buildTree(traceData) {
   return parseLevel([]);
 }
 
+/*
+ * Collect the indices of widen events directly inside a node list, not
+ * including nested blocks' (those belong to the nested block's own tabs).
+ */
+function collectDirectWidenIndices(nodes) {
+  return nodes
+    .filter((node) => node.type === "step" && node.state.kind === "widen")
+    .map((node) => node.index);
+}
+
+/*
+ * Split a loop block's children into fixpoint iterations. A widen event
+ * closes the iteration it belongs to, so each iteration is everything
+ * since the previous widen, up to and including its own. Anything left
+ * after the last widen is an iteration that never got to widen, or, if
+ * the fixpoint was already reached, whatever follows it.
+ */
+function splitIterations(nodes) {
+  const iterations = [];
+  let current = [];
+  let converged = false;
+
+  nodes.forEach((node) => {
+    current.push(node);
+
+    if (node.type === "step" && node.state.kind === "widen") {
+      converged = node.state.converged === true;
+      iterations.push({
+        label: `Iteration ${iterations.length + 1}`,
+        nodes: current,
+        widen: node,
+      });
+      current = [];
+    }
+  });
+
+  if (current.length > 0) {
+    iterations.push({
+      label: converged ? "After fixpoint" : `Iteration ${iterations.length + 1}`,
+      nodes: current,
+      widen: null,
+    });
+  }
+
+  return iterations;
+}
+
+/*
+ * Whether the trace entry at `index` is this node, or is inside it.
+ */
+function nodeContains(node, index) {
+  if (node.type === "step") return node.index === index;
+
+  return (
+    node.start.index === index ||
+    node.end?.index === index ||
+    (blockAncestors[index] || []).includes(node.start.index)
+  );
+}
+
+/*
+ * Render the contents of a block in loop-tab mode: one tab per fixpoint
+ * iteration, with only the open iteration's rows below the tab bar.
+ */
+function renderLoopTabs(blockNode, container) {
+  const widenCount = collectDirectWidenIndices(blockNode.children).length;
+
+  if (widenCount === 0) {
+    return false;
+  }
+
+  const blockIndex = blockNode.start.index;
+  const iterations = splitIterations(blockNode.children);
+
+  // The tab holding the selection always wins, so that the selected row
+  // is visible; otherwise stay on whichever tab was open last.
+  const selectedTab = iterations.findIndex((iteration) =>
+    iteration.nodes.some((node) => nodeContains(node, selected)),
+  );
+  const activeTab =
+    selectedTab !== -1 ? selectedTab : (activeLoopTabs.get(blockIndex) ?? 0);
+  activeLoopTabs.set(blockIndex, activeTab);
+
+  const wrap = el("div", "loop-tab-group");
+
+  wrap.appendChild(
+    el(
+      "div",
+      "loop-tab-group-header",
+      `Loop · ${widenCount} iteration${widenCount === 1 ? "" : "s"}`,
+    ),
+  );
+
+  const tabbar = el("div", "loop-tab-bar");
+  iterations.forEach(({ label, nodes, widen }, position) => {
+    const isActive = position === activeTab;
+    const tab = el("button", `loop-tab ${isActive ? "active" : ""}`);
+    tab.type = "button";
+    tab.setAttribute("aria-pressed", String(isActive));
+
+    // Opening an iteration selects its widen event, which is where the
+    // details panel shows what was merged and whether it converged.
+    const first = nodes[0].type === "step" ? nodes[0].index : nodes[0].start.index;
+    const target = widen ? widen.index : first;
+    tab.dataset.index = target;
+
+    if (widen) {
+      const { converged, instr_id } = widen.state;
+      const status =
+        converged === true
+          ? "converged"
+          : converged === false
+            ? "iterating"
+            : "widen";
+      tab.title = `${status} · step #${instr_id}`;
+    }
+
+    tab.appendChild(el("span", "loop-tab-label", label));
+    tab.addEventListener("click", () => {
+      selectState(target);
+      // Switching tabs re-renders the list; keep keyboard focus here.
+      document
+        .querySelector(`.loop-tab[data-index="${target}"]`)
+        ?.focus({ preventScroll: true });
+    });
+    tabbar.appendChild(tab);
+  });
+  wrap.appendChild(tabbar);
+
+  const rows = el("div", "loop-tab-rows");
+  renderNodes(iterations[activeTab].nodes, rows);
+  wrap.appendChild(rows);
+
+  container.appendChild(wrap);
+  return true;
+}
+
+/*
+ * Toggle a block between the tree view and the loop-tab view.
+ */
+function toggleLoopTabs(blockIndex) {
+  if (tabModeBlocks.has(blockIndex)) {
+    tabModeBlocks.delete(blockIndex);
+  } else {
+    tabModeBlocks.add(blockIndex);
+    // Only make sense if the block is expanded.
+    collapsedBlocks.delete(blockIndex);
+  }
+  renderList();
+}
+
 function renderList() {
   const list = $("traceList");
   list.innerHTML = "";
@@ -402,7 +566,11 @@ function renderNodes(nodes, container) {
     const childrenInner = el("div", "block-children-inner");
     childrenWrap.dataset.blockIndex = node.start.index;
 
-    renderNodes(node.children, childrenInner);
+    if (tabModeBlocks.has(node.start.index) && renderLoopTabs(node, childrenInner)) {
+      // loop-tab mode: only the open iteration was rendered
+    } else {
+      renderNodes(node.children, childrenInner);
+    }
     childrenWrap.appendChild(childrenInner);
     container.appendChild(childrenWrap);
 
@@ -467,6 +635,36 @@ function renderRow(state, index, blockNode) {
   // mirroring a click on its start row's chevron.
   if (state.kind === "block_start") {
     button.addEventListener("dblclick", () => toggleBlock(index));
+
+    const widenIndices = collectDirectWidenIndices(blockNode.children);
+    if (widenIndices.length > 0) {
+      /*
+       * A <span role="button"> rather than a real <button> (the row
+       * itself is already a <button> — same convention as the block
+       * start's chevron icon).
+       */
+      const loopButton = el("span", "loop-toggle");
+      loopButton.textContent = "Loop tabs";
+      loopButton.title = "Show loop fixpoint iterations as tabs";
+      loopButton.setAttribute("role", "button");
+      loopButton.setAttribute("tabindex", "0");
+      loopButton.setAttribute("aria-pressed", String(tabModeBlocks.has(index)));
+      loopButton.classList.toggle("is-active", tabModeBlocks.has(index));
+      const toggle = (event) => {
+        event.stopPropagation();
+        event.preventDefault();
+        toggleLoopTabs(index);
+      };
+      loopButton.addEventListener("click", toggle);
+      loopButton.addEventListener("keydown", (event) => {
+        if (event.key === "Enter" || event.key === " ") {
+          toggle(event);
+        }
+      });
+      // Leading the trailing group, so the step id stays right-aligned
+      // with every other row's.
+      rowEnd.prepend(loopButton);
+    }
   } else if (state.kind === "block_end") {
     button.addEventListener("dblclick", () => {
       const startIndex = blockEndStart[index];
@@ -594,6 +792,10 @@ function toggleBlock(startIndex) {
  * State details
  * ------------------------------------------------------------------ */
 
+function findRow(index) {
+  return document.querySelector(`.trace-row[data-index="${index}"]`);
+}
+
 function selectState(index) {
   selected = index;
 
@@ -604,13 +806,18 @@ function selectState(index) {
   const ancestors = blockAncestors[index] || [];
   const wasHidden = ancestors.some((a) => collapsedBlocks.has(a));
 
-  if (wasHidden) {
-    ancestors.forEach((a) => collapsedBlocks.delete(a));
+  ancestors.forEach((a) => collapsedBlocks.delete(a));
+
+  // A row in a loop iteration whose tab isn't open doesn't exist in the
+  // DOM; re-rendering opens the right tab. Otherwise leave the rows alone,
+  // since replacing them mid-double-click would swallow the dblclick.
+  if (wasHidden || !findRow(index)) {
     renderList();
   }
 
-  document.querySelectorAll(".trace-row").forEach((row, i) => {
-    row.classList.toggle("active", i === index);
+  // Match on the trace index, not on position: tab mode leaves rows out.
+  document.querySelectorAll(".trace-row").forEach((row) => {
+    row.classList.toggle("active", Number(row.dataset.index) === index);
   });
 
   $("emptyState").classList.add("is-hidden");
@@ -1075,6 +1282,8 @@ function loadTrace(parsed) {
 
   trace = events;
   selected = 0;
+  tabModeBlocks = new Set();
+  activeLoopTabs = new Map();
 
   // All blocks start collapsed; selecting a step inside one (see the
   // initial `selectState(0)` below) expands just its ancestor chain.
@@ -1193,6 +1402,9 @@ document.addEventListener("keydown", (event) => {
      * its block-start icon).
      */
     case "Enter":
+      // A focused iteration tab handles its own Enter.
+      if (target.closest?.(".loop-tab")) return;
+
       if (trace[selected].kind === "block_start") {
         event.preventDefault();
         toggleBlock(selected);
@@ -1208,7 +1420,7 @@ document.addEventListener("keydown", (event) => {
   if (nextIndex !== selected) {
     selectState(nextIndex);
 
-    const row = document.querySelectorAll(".trace-row")[nextIndex];
+    const row = findRow(nextIndex);
 
     if (row) {
       row.scrollIntoView({

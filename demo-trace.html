@@ -1,0 +1,139 @@
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Abstract Interpreter Execution Trace</title>
+  <link id="prismTheme" rel="stylesheet" href="prism/prism-dark.css">
+  <link rel="stylesheet" href="style.css">
+  <script>
+    // Applied before first paint so there's no flash of the wrong theme
+    // (app theme, and which Prism theme matches it).
+    (function () {
+      var stored = localStorage.getItem("owi-tracer-theme");
+      var theme = stored || (window.matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark");
+      document.documentElement.dataset.theme = theme;
+      document.getElementById("prismTheme").href = "prism/prism-" + theme + ".css";
+
+      var storedWidth = localStorage.getItem("owi-tracer-panel-width");
+      if (storedWidth) {
+        document.documentElement.style.setProperty("--trace-panel-width", storedWidth + "px");
+      }
+    })();
+  </script>
+</head>
+<body>
+  <main class="app">
+    <header class="topbar">
+      <h1>Abstract Interpreter Execution Trace</h1>
+      <div class="topbar-actions">
+        <button id="themeToggle" class="theme-toggle" type="button" title="Toggle theme">
+          <svg class="theme-icon-sun" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="4"></circle>
+            <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"></path>
+          </svg>
+          <svg class="theme-icon-moon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79Z"></path>
+          </svg>
+        </button>
+        <label class="file-button">
+          Load trace
+          <input id="fileInput" type="file" accept=".json,application/json">
+        </label>
+      </div>
+    </header>
+
+    <section class="layout">
+      <aside class="trace-panel">
+        <div class="panel-title">
+          <span>Execution trace</span>
+          <span id="stepCount" class="muted"></span>
+        </div>
+        <div id="traceList" class="trace-list"></div>
+      </aside>
+
+      <div id="panelResizer" class="panel-resizer" role="separator" aria-orientation="vertical" aria-label="Resize execution trace panel" tabindex="0"></div>
+
+      <section class="details-panel">
+        <div id="emptyState" class="empty-state">
+          <div class="empty-icon">▶</div>
+          <h2>Select an instruction</h2>
+          <p>Click an execution step to inspect its abstract machine state.</p>
+        </div>
+
+        <div id="details" class="is-hidden">
+          <div class="instruction-header">
+            <div>
+              <div id="stepLabel" class="eyebrow"></div>
+              <h2 id="instruction" class="language-wasm"></h2>
+            </div>
+            <div id="instrId" class="instruction-id"></div>
+          </div>
+
+          <section id="testResultCard" class="state-card full-width-card is-hidden">
+            <h3>Test result</h3>
+            <div id="testResult" class="values"></div>
+          </section>
+
+          <section id="warningsCard" class="state-card full-width-card warnings-card is-hidden">
+            <h3>Warnings <span id="warningsCount"></span></h3>
+            <div id="warnings" class="values"></div>
+          </section>
+
+          <section id="contextCard" class="state-card full-width-card is-hidden">
+            <h3>Context</h3>
+            <pre id="context" class="context-value"></pre>
+          </section>
+
+          <div id="noStateBanner" class="no-state-banner is-hidden">
+              Empty state
+          </div>
+
+          <div id="stateSections">
+            <section class="state-card" style="grid-row: span 3;">
+              <h3>Call stack <span id="callStackCount"></span></h3>
+              <div id="callStack" class="values"></div>
+            </section>
+
+            <div class="state-grid">
+               <section class="state-card">
+                 <h3>Stack <span id="stackCount"></span></h3>
+                 <div id="stack" class="values"></div>
+               </section>
+
+              <section class="state-card">
+                <h3>Locals <span id="localsCount"></span></h3>
+                <div id="locals" class="values"></div>
+              </section>
+
+              <section class="state-card">
+                <h3>Globals <span id="globalsCount"></span></h3>
+                <div id="globals" class="values"></div>
+              </section>
+
+            </div>
+          </div>
+
+          <section id="mergeInputsCard" class="state-card full-width-card is-hidden">
+            <h3>
+              <span id="mergeInputsTitle" class="card-title">Inputs</span>
+              <span id="mergeInputsConverged" class="badge"></span>
+            </h3>
+            <div id="mergeInputs" class="jump-targets-list"></div>
+          </section>
+
+          <section id="jumpTargetsCard" class="state-card full-width-card is-hidden">
+            <h3>Jump targets <span id="jumpTargetsCount"></span></h3>
+            <div id="jumpTargets" class="jump-targets-list"></div>
+          </section>
+        </div>
+      </section>
+    </section>
+  </main>
+
+  <script type="application/json" id="embedded-trace">
+{"metadata": {"version": 1.0, "mode": "abstract", "script": false}, "events": [{"id": 0, "instr_id": 13, "instr": "call 18", "kind": "block_start", "context": "Context{id=1, <empty>}", "jts": {}, "inputs": [], "converged": null, "warnings": [], "stack": [], "locals": {"0": "i32 {0}"}, "call_stack": [18], "globals": "{}"}, {"id": 1, "instr_id": 0, "instr": "i32.const 0", "kind": "step", "context": "Context{id=1, <empty>}", "jts": {}, "inputs": [], "converged": null, "warnings": [], "stack": ["i32 {0}"], "locals": {"0": "i32 {0}"}, "call_stack": [18], "globals": "{}"}, {"id": 2, "instr_id": 10, "instr": "loop (param i32) (result i32)", "kind": "block_start", "context": "Context{id=1, <empty>}", "jts": {}, "inputs": [], "converged": null, "warnings": [], "stack": ["i32 {0}"], "locals": {"0": "i32 {0}"}, "call_stack": [18], "globals": "{}"}, {"id": 3, "instr_id": 1, "instr": "local.get 0", "kind": "step", "context": "Context{id=1, <empty>}", "jts": {}, "inputs": [], "converged": null, "warnings": [], "stack": ["i32 {0}", "i32 {0}"], "locals": {"0": "i32 {0}"}, "call_stack": [18], "globals": "{}"}, {"id": 4, "instr_id": 2, "instr": "i32.const 2", "kind": "step", "context": "Context{id=1, <empty>}", "jts": {}, "inputs": [], "converged": null, "warnings": [], "stack": ["i32 {0}", "i32 {0}", "i32 {2}"], "locals": {"0": "i32 {0}"}, "call_stack": [18], "globals": "{}"}, {"id": 5, "instr_id": 3, "instr": "i32.add", "kind": "step", "context": "Context{id=1, <empty>}", "jts": {}, "inputs": [], "converged": null, "warnings": [], "stack": ["i32 {0}", "i32 {2}"], "locals": {"0": "i32 {0}"}, "call_stack": [18], "globals": "{}"}, {"id": 6, "instr_id": 4, "instr": "local.set 0", "kind": "step", "context": "Context{id=1, <empty>}", "jts": {}, "inputs": [], "converged": null, "warnings": [], "stack": ["i32 {0}"], "locals": {"0": "i32 {2}"}, "call_stack": [18], "globals": "{}"}, {"id": 7, "instr_id": 5, "instr": "local.get 0", "kind": "step", "context": "Context{id=1, <empty>}", "jts": {}, "inputs": [], "converged": null, "warnings": [], "stack": ["i32 {0}", "i32 {2}"], "locals": {"0": "i32 {2}"}, "call_stack": [18], "globals": "{}"}, {"id": 8, "instr_id": 6, "instr": "i32.const 100", "kind": "step", "context": "Context{id=1, <empty>}", "jts": {}, "inputs": [], "converged": null, "warnings": [], "stack": ["i32 {0}", "i32 {2}", "i32 {100}"], "locals": {"0": "i32 {2}"}, "call_stack": [18], "globals": "{}"}, {"id": 9, "instr_id": 7, "instr": "i32.le_s", "kind": "step", "context": "Context{id=1, <empty>}", "jts": {}, "inputs": [], "converged": null, "warnings": [], "stack": ["i32 {0}", "i32 {1}"], "locals": {"0": "i32 {2}"}, "call_stack": [18], "globals": "{}"}, {"id": 10, "instr_id": 8, "instr": "br_if 0", "kind": "step", "context": null, "jts": {"0": [{"stack": ["i32 {0}"], "locals": {"0": "i32 {2}"}, "call_stack": [18], "globals": "{}"}]}, "inputs": [], "converged": null, "warnings": []}, {"id": 11, "instr_id": 10, "instr": "loop (param i32) (result i32)", "kind": "widen", "context": null, "jts": {}, "inputs": [{"name": "previous", "state": {"stack": ["i32 {0}"], "locals": {"0": "i32 {0}"}, "call_stack": [18], "globals": "{}"}}, {"name": "next", "state": {"stack": ["i32 {0}"], "locals": {"0": "i32 {0; 2}"}, "call_stack": [18], "globals": "{}"}}], "converged": false, "warnings": []}, {"id": 12, "instr_id": 1, "instr": "local.get 0", "kind": "step", "context": "Context{id=4, <(B:18)> -> {0; 2}\n              }", "jts": {}, "inputs": [], "converged": null, "warnings": [], "stack": ["i32 {0}", "i32 {0; 2}"], "locals": {"0": "i32 {0; 2}"}, "call_stack": [18], "globals": "{}"}, {"id": 13, "instr_id": 2, "instr": "i32.const 2", "kind": "step", "context": "Context{id=4, <(B:18)> -> {0; 2}\n              }", "jts": {}, "inputs": [], "converged": null, "warnings": [], "stack": ["i32 {0}", "i32 {0; 2}", "i32 {2}"], "locals": {"0": "i32 {0; 2}"}, "call_stack": [18], "globals": "{}"}, {"id": 14, "instr_id": 3, "instr": "i32.add", "kind": "step", "context": "Context{id=4, <(B:18)> -> {0; 2}\n              <(B:19)> -> {2; 4}\n              }", "jts": {}, "inputs": [], "converged": null, "warnings": [], "stack": ["i32 {0}", "i32 {2; 4}"], "locals": {"0": "i32 {0; 2}"}, "call_stack": [18], "globals": "{}"}, {"id": 15, "instr_id": 4, "instr": "local.set 0", "kind": "step", "context": "Context{id=4, <(B:18)> -> {0; 2}\n              <(B:19)> -> {2; 4}\n              }", "jts": {}, "inputs": [], "converged": null, "warnings": [], "stack": ["i32 {0}"], "locals": {"0": "i32 {2; 4}"}, "call_stack": [18], "globals": "{}"}, {"id": 16, "instr_id": 5, "instr": "local.get 0", "kind": "step", "context": "Context{id=4, <(B:18)> -> {0; 2}\n              <(B:19)> -> {2; 4}\n              }", "jts": {}, "inputs": [], "converged": null, "warnings": [], "stack": ["i32 {0}", "i32 {2; 4}"], "locals": {"0": "i32 {2; 4}"}, "call_stack": [18], "globals": "{}"}, {"id": 17, "instr_id": 6, "instr": "i32.const 100", "kind": "step", "context": "Context{id=4, <(B:18)> -> {0; 2}\n              <(B:19)> -> {2; 4}\n              }", "jts": {}, "inputs": [], "converged": null, "warnings": [], "stack": ["i32 {0}", "i32 {2; 4}", "i32 {100}"], "locals": {"0": "i32 {2; 4}"}, "call_stack": [18], "globals": "{}"}, {"id": 18, "instr_id": 7, "instr": "i32.le_s", "kind": "step", "context": "Context{id=4, <(b:20)> -> {true}; <(B:18)> -> {0; 2}\n              <(B:19)> -> {2; 4}\n              }", "jts": {}, "inputs": [], "converged": null, "warnings": [], "stack": ["i32 {0}", "i32 {1}"], "locals": {"0": "i32 {2; 4}"}, "call_stack": [18], "globals": "{}"}, {"id": 19, "instr_id": 8, "instr": "br_if 0", "kind": "step", "context": null, "jts": {"0": [{"stack": ["i32 {0}"], "locals": {"0": "i32 {2; 4}"}, "call_stack": [18], "globals": "{}"}]}, "inputs": [], "converged": null, "warnings": []}, {"id": 20, "instr_id": 10, "instr": "loop (param i32) (result i32)", "kind": "widen", "context": null, "jts": {}, "inputs": [{"name": "previous", "state": {"stack": ["i32 {0}"], "locals": {"0": "i32 {0; 2}"}, "call_stack": [18], "globals": "{}"}}, {"name": "next", "state": {"stack": ["i32 {0}"], "locals": {"0": "i32 {0; 2; 4}"}, "call_stack": [18], "globals": "{}"}}], "converged": false, "warnings": []}, {"id": 21, "instr_id": 1, "instr": "local.get 0", "kind": "step", "context": "Context{id=6, <(B:18)> -> [0..0x7FFFFFFE],0%2\n              }", "jts": {}, "inputs": [], "converged": null, "warnings": [], "stack": ["i32 {0}", "i32 [0..0x7FFFFFFE],0%2"], "locals": {"0": "i32 [0..0x7FFFFFFE],0%2"}, "call_stack": [18], "globals": "{}"}, {"id": 22, "instr_id": 2, "instr": "i32.const 2", "kind": "step", "context": "Context{id=6, <(B:18)> -> [0..0x7FFFFFFE],0%2\n              }", "jts": {}, "inputs": [], "converged": null, "warnings": [], "stack": ["i32 {0}", "i32 [0..0x7FFFFFFE],0%2", "i32 {2}"], "locals": {"0": "i32 [0..0x7FFFFFFE],0%2"}, "call_stack": [18], "globals": "{}"}, {"id": 23, "instr_id": 3, "instr": "i32.add", "kind": "step", "context": "Context{id=6, <(B:18)> -> [0..0x7FFFFFFE],0%2\n              <(B:19)> -> [2..0x80000000],0%2\n              }", "jts": {}, "inputs": [], "converged": null, "warnings": [], "stack": ["i32 {0}", "i32 [2..0x80000000],0%2"], "locals": {"0": "i32 [0..0x7FFFFFFE],0%2"}, "call_stack": [18], "globals": "{}"}, {"id": 24, "instr_id": 4, "instr": "local.set 0", "kind": "step", "context": "Context{id=6, <(B:18)> -> [0..0x7FFFFFFE],0%2\n              <(B:19)> -> [2..0x80000000],0%2\n              }", "jts": {}, "inputs": [], "converged": null, "warnings": [], "stack": ["i32 {0}"], "locals": {"0": "i32 [2..0x80000000],0%2"}, "call_stack": [18], "globals": "{}"}, {"id": 25, "instr_id": 5, "instr": "local.get 0", "kind": "step", "context": "Context{id=6, <(B:18)> -> [0..0x7FFFFFFE],0%2\n              <(B:19)> -> [2..0x80000000],0%2\n              }", "jts": {}, "inputs": [], "converged": null, "warnings": [], "stack": ["i32 {0}", "i32 [2..0x80000000],0%2"], "locals": {"0": "i32 [2..0x80000000],0%2"}, "call_stack": [18], "globals": "{}"}, {"id": 26, "instr_id": 6, "instr": "i32.const 100", "kind": "step", "context": "Context{id=6, <(B:18)> -> [0..0x7FFFFFFE],0%2\n              <(B:19)> -> [2..0x80000000],0%2\n              }", "jts": {}, "inputs": [], "converged": null, "warnings": [], "stack": ["i32 {0}", "i32 [2..0x80000000],0%2", "i32 {100}"], "locals": {"0": "i32 [2..0x80000000],0%2"}, "call_stack": [18], "globals": "{}"}, {"id": 27, "instr_id": 7, "instr": "i32.le_s", "kind": "step", "context": "Context{id=6,\n        <(b:20)> -> {true;false};\n        <(B:18)> -> [0..0x7FFFFFFE],0%2\n        <(B:19)> -> [2..0x80000000],0%2\n        <(B:23)> -> {0; 1}\n        }", "jts": {}, "inputs": [], "converged": null, "warnings": [], "stack": ["i32 {0}", "i32 {0; 1}"], "locals": {"0": "i32 [2..0x80000000],0%2"}, "call_stack": [18], "globals": "{}"}, {"id": 28, "instr_id": 8, "instr": "br_if 0", "kind": "step", "context": "Context{id=8,\n        <(b:20)> -> {false}; <(b:24)> -> {true};\n        <(B:18)> -> [100..0x7FFFFFFC],0%2\n        <(B:19)> -> [102..0x7FFFFFFE],0%2\n        <(B:23)> -> {0; 1}\n        }", "jts": {"0": [{"stack": ["i32 {0}"], "locals": {"0": "i32 {signed: [-0x80000000..100],0%2; unsigned: [2..0x80000000],0%2}"}, "call_stack": [18], "globals": "{}"}]}, "inputs": [], "converged": null, "warnings": [], "stack": ["i32 {0}"], "locals": {"0": "i32 [102..0x7FFFFFFE],0%2"}, "call_stack": [18], "globals": "{}"}, {"id": 29, "instr_id": 10, "instr": "loop (param i32) (result i32)", "kind": "widen", "context": null, "jts": {}, "inputs": [{"name": "previous", "state": {"stack": ["i32 {0}"], "locals": {"0": "i32 [0..0x7FFFFFFE],0%2"}, "call_stack": [18], "globals": "{}"}}, {"name": "next", "state": {"stack": ["i32 {0}"], "locals": {"0": "i32 {signed: [-0x80000000..100],0%2; unsigned: [0..0x80000000],0%2}"}, "call_stack": [18], "globals": "{}"}}], "converged": false, "warnings": []}, {"id": 30, "instr_id": 1, "instr": "local.get 0", "kind": "step", "context": "Context{id=10, <(B:18)> -> [-0x80000000..0x7FFFFFFE],0%2\n               }", "jts": {}, "inputs": [], "converged": null, "warnings": [], "stack": ["i32 {0}", "i32 [-0x80000000..0x7FFFFFFE],0%2"], "locals": {"0": "i32 [-0x80000000..0x7FFFFFFE],0%2"}, "call_stack": [18], "globals": "{}"}, {"id": 31, "instr_id": 2, "instr": "i32.const 2", "kind": "step", "context": "Context{id=10, <(B:18)> -> [-0x80000000..0x7FFFFFFE],0%2\n               }", "jts": {}, "inputs": [], "converged": null, "warnings": [], "stack": ["i32 {0}", "i32 [-0x80000000..0x7FFFFFFE],0%2", "i32 {2}"], "locals": {"0": "i32 [-0x80000000..0x7FFFFFFE],0%2"}, "call_stack": [18], "globals": "{}"}, {"id": 32, "instr_id": 3, "instr": "i32.add", "kind": "step", "context": "Context{id=10,\n        <(B:18)> -> [-0x80000000..0x7FFFFFFE],0%2\n        <(B:19)> -> [-0x80000000..0x7FFFFFFE],0%2\n        }", "jts": {}, "inputs": [], "converged": null, "warnings": [], "stack": ["i32 {0}", "i32 [-0x80000000..0x7FFFFFFE],0%2"], "locals": {"0": "i32 [-0x80000000..0x7FFFFFFE],0%2"}, "call_stack": [18], "globals": "{}"}, {"id": 33, "instr_id": 4, "instr": "local.set 0", "kind": "step", "context": "Context{id=10,\n        <(B:18)> -> [-0x80000000..0x7FFFFFFE],0%2\n        <(B:19)> -> [-0x80000000..0x7FFFFFFE],0%2\n        }", "jts": {}, "inputs": [], "converged": null, "warnings": [], "stack": ["i32 {0}"], "locals": {"0": "i32 [-0x80000000..0x7FFFFFFE],0%2"}, "call_stack": [18], "globals": "{}"}, {"id": 34, "instr_id": 5, "instr": "local.get 0", "kind": "step", "context": "Context{id=10,\n        <(B:18)> -> [-0x80000000..0x7FFFFFFE],0%2\n        <(B:19)> -> [-0x80000000..0x7FFFFFFE],0%2\n        }", "jts": {}, "inputs": [], "converged": null, "warnings": [], "stack": ["i32 {0}", "i32 [-0x80000000..0x7FFFFFFE],0%2"], "locals": {"0": "i32 [-0x80000000..0x7FFFFFFE],0%2"}, "call_stack": [18], "globals": "{}"}, {"id": 35, "instr_id": 6, "instr": "i32.const 100", "kind": "step", "context": "Context{id=10,\n        <(B:18)> -> [-0x80000000..0x7FFFFFFE],0%2\n        <(B:19)> -> [-0x80000000..0x7FFFFFFE],0%2\n        }", "jts": {}, "inputs": [], "converged": null, "warnings": [], "stack": ["i32 {0}", "i32 [-0x80000000..0x7FFFFFFE],0%2", "i32 {100}"], "locals": {"0": "i32 [-0x80000000..0x7FFFFFFE],0%2"}, "call_stack": [18], "globals": "{}"}, {"id": 36, "instr_id": 7, "instr": "i32.le_s", "kind": "step", "context": "Context{id=10,\n        <(b:20)> -> {true;false};\n        <(B:18)> -> [-0x80000000..0x7FFFFFFE],0%2\n        <(B:19)> -> [-0x80000000..0x7FFFFFFE],0%2\n        <(B:23)> -> {0; 1}\n        }", "jts": {}, "inputs": [], "converged": null, "warnings": [], "stack": ["i32 {0}", "i32 {0; 1}"], "locals": {"0": "i32 [-0x80000000..0x7FFFFFFE],0%2"}, "call_stack": [18], "globals": "{}"}, {"id": 37, "instr_id": 8, "instr": "br_if 0", "kind": "step", "context": "Context{id=12,\n        <(b:20)> -> {false}; <(b:24)> -> {true};\n        <(B:18)> -> [100..0x7FFFFFFC],0%2\n        <(B:19)> -> [102..0x7FFFFFFE],0%2\n        <(B:23)> -> {0; 1}\n        }", "jts": {"0": [{"stack": ["i32 {0}"], "locals": {"0": "i32 [-0x80000000..100],0%2"}, "call_stack": [18], "globals": "{}"}]}, "inputs": [], "converged": null, "warnings": [], "stack": ["i32 {0}"], "locals": {"0": "i32 [102..0x7FFFFFFE],0%2"}, "call_stack": [18], "globals": "{}"}, {"id": 38, "instr_id": 10, "instr": "loop (param i32) (result i32)", "kind": "widen", "context": null, "jts": {}, "inputs": [{"name": "previous", "state": {"stack": ["i32 {0}"], "locals": {"0": "i32 [-0x80000000..0x7FFFFFFE],0%2"}, "call_stack": [18], "globals": "{}"}}, {"name": "next", "state": {"stack": ["i32 {0}"], "locals": {"0": "i32 [-0x80000000..100],0%2"}, "call_stack": [18], "globals": "{}"}}], "converged": true, "warnings": []}, {"id": 39, "instr_id": 10, "instr": "loop (param i32) (result i32)", "kind": "block_end", "context": "Context{id=12,\n        <(b:20)> -> {false}; <(b:24)> -> {true};\n        <(B:18)> -> [100..0x7FFFFFFC],0%2\n        <(B:19)> -> [102..0x7FFFFFFE],0%2\n        <(B:23)> -> {0; 1}\n        }", "jts": {}, "inputs": [], "converged": null, "warnings": [], "stack": ["i32 {0}", "i32 {0}"], "locals": {"0": "i32 [102..0x7FFFFFFE],0%2"}, "call_stack": [18], "globals": "{}"}, {"id": 40, "instr_id": 11, "instr": "drop", "kind": "step", "context": "Context{id=12,\n        <(b:20)> -> {false}; <(b:24)> -> {true};\n        <(B:18)> -> [100..0x7FFFFFFC],0%2\n        <(B:19)> -> [102..0x7FFFFFFE],0%2\n        <(B:23)> -> {0; 1}\n        }", "jts": {}, "inputs": [], "converged": null, "warnings": [], "stack": ["i32 {0}"], "locals": {"0": "i32 [102..0x7FFFFFFE],0%2"}, "call_stack": [18], "globals": "{}"}, {"id": 41, "instr_id": 13, "instr": "call 18", "kind": "block_end", "context": "Context{id=12,\n        <(b:20)> -> {false}; <(b:24)> -> {true};\n        <(B:18)> -> [100..0x7FFFFFFC],0%2\n        <(B:19)> -> [102..0x7FFFFFFE],0%2\n        <(B:23)> -> {0; 1}\n        }", "jts": {}, "inputs": [], "converged": null, "warnings": [], "stack": ["i32 {0}"], "locals": {"0": "i32 [102..0x7FFFFFFE],0%2"}, "call_stack": [18], "globals": "{}"}]}
+</script>
+<script src="prism/prism.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
