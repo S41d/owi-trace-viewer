@@ -1109,12 +1109,14 @@ h1 {
         box-shadow 0.2s;
 }
 
-.value.changed {
+.value.changed,
+.context-entry.changed {
     outline: 1px solid var(--amber);
     background: var(--amber-wash);
 }
 
-.value.added {
+.value.added,
+.context-entry.added {
     outline: 1px solid var(--green);
     background: var(--green-wash);
 }
@@ -1424,6 +1426,7 @@ button.term-name:focus-visible {
     flex-wrap: wrap;
     align-items: baseline;
     gap: 10px;
+    margin-bottom: 3px;
     padding: 4px 6px;
     border-radius: 4px;
 }

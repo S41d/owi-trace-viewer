@@ -1259,6 +1259,8 @@ function selectState(index) {
   $("noStateBanner").classList.toggle("has-state", hasState);
   $("stateSections").classList.toggle("is-hidden", !hasState);
 
+  let diffAgainst = null;
+
   if (hasState) {
     /*
      * A `br` jumps straight to its target: the "previous" state to diff
@@ -1269,7 +1271,7 @@ function selectState(index) {
      * A widen's result is compared with the state its iteration began
      * from, so what stands out is what widening changed.
      */
-    const diffAgainst = isWiden
+    diffAgainst = isWiden
       ? widenInput(state, "previous")
       : state.instr.startsWith("br ")
       ? null
@@ -1291,7 +1293,7 @@ function selectState(index) {
   }
 
   renderWarnings(state.warnings);
-  renderContext(state.context);
+  renderContext(state.context, diffAgainst?.context);
   renderEvolution(index);
   renderMergeInputs(state, index);
   renderJumpTargets(state.jts);
@@ -1345,8 +1347,12 @@ function renderTestResult(testRes) {
  * debugging the interpreter itself. `null`/`undefined` when the step has
  * no successor state (see `hasState` above), in which case there's no
  * context to show.
+ *
+ * Entries this step added or changed are highlighted, like the values in
+ * the state cards. Without a `previousContext` (right after a widen, say)
+ * there's no telling, so nothing is.
  */
-function renderContext(context) {
+function renderContext(context, previousContext = null) {
   const card = $("contextCard");
 
   if (!context) {
@@ -1381,9 +1387,19 @@ function renderContext(context) {
     container.appendChild(el("span", "context-empty", "empty"));
   }
 
+  const previousEntries = previousContext
+    ? parseContext(previousContext)?.entries
+    : undefined;
+  const previousValues =
+    previousEntries &&
+    new Map(previousEntries.map((entry) => [entry.term, entry.value]));
+
   parsed.entries.forEach(({ term, value }) => {
     const row = el("span", "context-entry");
     row.dataset.term = term;
+    if (previousValues && previousValues.get(term) !== value) {
+      row.classList.add(previousValues.has(term) ? "changed" : "added");
+    }
     row.appendChild(renderTermName(term));
     row.appendChild(el("span", "context-entry-value", value));
 
