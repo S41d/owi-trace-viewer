@@ -1,0 +1,468 @@
+/*
+ * The details of the selected step on the right.
+ *
+ * Capitalized functions are VanJS components: they return elements. The
+ * `render...` ones put them on the page.
+ */
+
+/*
+ * Fills the card `<id>Card` with `children`, or hides it if there are none.
+ */
+function fillCard(id, children) {
+  $(`${id}Card`).classList.toggle("is-hidden", !children);
+  $(id).replaceChildren(...(children ?? []));
+}
+
+/*
+ * A term's name, as a button leading to the step that computed it. Plain
+ * text if that step isn't known, or is the one already selected.
+ */
+function TermName(term, props = {}) {
+  const definition = definitionText(term);
+  const producer = producerOf(term, selected);
+  const title = definition ? [`${term} = ${definition}`] : [];
+
+  if (producer === undefined || producer === selected) {
+    if (producer === selected) title.push("Computed by this step");
+    return span({ ...props, class: "term-name", title: title.join("\n") }, term);
+  }
+
+  title.push(`Click to go to step ${trace[producer].id}, which computed it`);
+  return button(
+    {
+      ...props,
+      type: "button",
+      class: "term-name",
+      title: title.join("\n"),
+      onclick: () => {
+        selectState(producer);
+        findRow(producer)?.scrollIntoView({ block: "nearest" });
+      },
+    },
+    term,
+  );
+}
+
+/*
+ * The line above the state cards: what the state is when that isn't
+ * obvious (a widen's), or why there isn't one. Empty for a plain step.
+ */
+function stateNote(index, hasState) {
+  const state = trace[index];
+
+  if (state.kind === "widen") {
+    if (!hasState) return "The trace doesn't record the state after this widen.";
+    if (state.converged === true) {
+      return "Fixpoint reached: this iteration added nothing new, so the loop stops here.";
+    }
+    const iteration = loopWidensFor(index).indexOf(index) + 1;
+    return `State after widening, which iteration ${iteration + 1} starts from.`;
+  }
+
+  if (hasState) return "";
+  if (isWastEvent(state)) return "Script commands have no machine state.";
+  if (Object.keys(state.jts ?? {}).length > 0) {
+    return "With these values, this step always jumps, so execution never falls through to the next one.";
+  }
+  return "Execution doesn't continue past this step, so there is no state after it.";
+}
+
+/*
+ * `testRes` is the result of `assertOutcome`: "ok", a `{expected, got}`
+ * mismatch, a plain failure message, or `undefined` for anything that isn't
+ * a concluded assertion (hidden entirely in that case).
+ */
+function renderTestResult(testRes) {
+  const pass = (text) => div({ class: "value test-result-pass" }, text);
+  const fail = (text) => div({ class: "value test-result-fail" }, text);
+
+  if (testRes === undefined) {
+    fillCard("testResult", null);
+  } else if (testRes === "ok") {
+    fillCard("testResult", [pass("✓ Passed")]);
+  } else if (testRes === null || typeof testRes !== "object") {
+    fillCard("testResult", [fail(`Failed: ${testRes}`)]);
+  } else {
+    fillCard("testResult", [
+      fail(`Expected: ${testRes.expected}`),
+      fail(`Got: ${testRes.got}`),
+    ]);
+  }
+}
+
+/*
+ * `context` is the abstract domain's pretty-printed internal context for
+ * this step (e.g. constraint/allocation bookkeeping), mainly useful for
+ * debugging the interpreter itself. `null`/`undefined` when the step has
+ * no successor state (see `hasState` above), in which case there's no
+ * context to show.
+ *
+ * Entries this step added or changed are highlighted, like the values in
+ * the state cards. Without a `previousContext` (right after a widen, say)
+ * there's no telling, so nothing is.
+ */
+function renderContext(context, previousContext = null) {
+  const parsed = context ? parseContext(context) : null;
+
+  if (parsed === null) {
+    // An unexpected printer format is still worth showing verbatim.
+    fillCard("context", context ? [context] : null);
+    return;
+  }
+
+  const previousEntries =
+    previousContext && parseContext(previousContext)?.entries;
+  const previousValues =
+    previousEntries &&
+    new Map(previousEntries.map(({ term, value }) => [term, value]));
+
+  const changeOf = ({ term, value }) => {
+    if (!previousValues || previousValues.get(term) === value) return null;
+    return previousValues.has(term) ? "changed" : "added";
+  };
+
+  fillCard("context", [
+    span(
+      { class: "context-id" },
+      "Context id ",
+      strong(parsed.id),
+      termDefinitions.size > 0 ? ContextLegend() : null,
+    ),
+    ...(parsed.entries.length > 0
+      ? parsed.entries.map((entry) => ContextEntry(entry, changeOf(entry)))
+      : [span({ class: "context-empty" }, "empty")]),
+  ]);
+}
+
+function ContextLegend() {
+  return span(
+    {
+      class: "context-legend",
+      title: "Point at a value to see what it depends on and what uses it",
+    },
+    span({ class: "legend-dependency" }, "depends on"),
+    span({ class: "legend-user" }, "used by"),
+  );
+}
+
+/*
+ * `change` is "added", "changed", or `null` if the step left it as it was.
+ */
+function ContextEntry({ term, value }, change) {
+  const definition = termDefinitions.get(term);
+
+  return span(
+    { class: classes("context-entry", change), "data-term": term },
+    TermName(term),
+    span({ class: "context-entry-value" }, value),
+    definition
+      ? span(
+          { class: "context-entry-definition" },
+          "= ",
+          definition.parts.map((part) =>
+            part.term ? TermName(part.term, { "data-term": part.term }) : part,
+          ),
+        )
+      : null,
+  );
+}
+
+/*
+ * Pointing at a value, or at a context entry, highlights everything in the
+ * details panel that shares its term, and in two other colors the terms it
+ * depends on and the terms that use it. Term names stay unique for the
+ * whole trace, so matching on the name alone is safe.
+ */
+function highlightTerm(term) {
+  const dependencies = termDependencies(term);
+  const users = termUsers(term);
+
+  document.querySelectorAll(".details-panel [data-term]").forEach((node) => {
+    node.classList.toggle("is-linked", node.dataset.term === term);
+    node.classList.toggle("is-dependency", dependencies.has(node.dataset.term));
+    node.classList.toggle("is-user", users.has(node.dataset.term));
+  });
+
+  markInstructions(term);
+}
+
+$("details").addEventListener("mouseover", (event) => {
+  highlightTerm(event.target.closest("[data-term]")?.dataset.term);
+});
+
+$("details").addEventListener("mouseleave", () => highlightTerm(undefined));
+
+// The same for the keyboard, moving through the term names.
+$("details").addEventListener("focusin", (event) => {
+  highlightTerm(event.target.closest("[data-term]")?.dataset.term);
+});
+
+$("details").addEventListener("focusout", () => highlightTerm(undefined));
+
+/*
+ * Warnings raised by the interpreter's post-hoc invariant checks (e.g.
+ * "possible division by zero"), attached to whichever trace event(s)
+ * correspond to the flagged instruction. Shown regardless of whether
+ * the step has a successor state, since a trap can still be flagged.
+ */
+function renderWarnings(warnings) {
+  if (!warnings || warnings.length === 0) {
+    fillCard("warnings", null);
+    return;
+  }
+
+  $("warningsCount").textContent = warnings.length;
+  fillCard(
+    "warnings",
+    warnings.map((message) => div({ class: "value warning-value" }, message)),
+  );
+}
+
+/*
+ * The label (and tooltip) for one merge input. The trace calls a widen's
+ * inputs "previous" and "next", which reads as if "next" were the next
+ * iteration's state; name them after the iteration they come from instead.
+ */
+function describeMergeInput(state, index, name) {
+  if (state.kind !== "widen") return { label: name };
+
+  const position = loopWidensFor(index).indexOf(index);
+  const iteration = position === -1 ? "iteration" : `iteration ${position + 1}`;
+
+  switch (name) {
+    case "previous":
+      return {
+        label: `Start of ${iteration}`,
+        title: "The state this iteration began with",
+      };
+
+    case "next":
+      return {
+        label: `After ${iteration}`,
+        title:
+          "The state when the loop jumps back, joined with the state the loop was first entered with",
+      };
+
+    default:
+      return { label: name };
+  }
+}
+
+/*
+ * `inputs` is populated for "join" (branches merging back together,
+ * e.g. after an if/else) and "widen" (one loop fixpoint iteration)
+ * steps: the named states that were combined to produce this step's
+ * resulting state. Hidden entirely for every other kind. For "widen"
+ * steps, `converged` additionally says whether this iteration reached
+ * the fixpoint (the loop is about to exit) or will run another lap.
+ */
+function renderMergeInputs(state, index) {
+  const isWiden = state.kind === "widen";
+
+  $("mergeInputsTitle").textContent = isWiden ? "Before widening" : "Join inputs";
+  $("mergeInputsConverged").replaceWith(
+    ConvergedBadge(isWiden ? state.converged : undefined),
+  );
+
+  if (!state.inputs || state.inputs.length === 0) {
+    fillCard("mergeInputs", null);
+    return;
+  }
+
+  // A widen's inputs are the same state one lap apart, so mark what the
+  // lap changed. A join's are alternatives: neither comes before the other.
+  const previous = isWiden ? widenInput(state, "previous") : null;
+
+  fillCard(
+    "mergeInputs",
+    state.inputs.map((input) =>
+      JumpTarget({
+        ...describeMergeInput(state, index, input.name),
+        states: [input.state],
+        previousState: input.name === "previous" ? null : previous,
+      }),
+    ),
+  );
+}
+
+/*
+ * Empty unless `converged` says one way or the other.
+ */
+function ConvergedBadge(converged) {
+  const text = { true: "converged", false: "iterating" }[converged];
+
+  return span(
+    { id: "mergeInputsConverged", class: classes("badge", text && `badge-${text}`) },
+    text,
+  );
+}
+
+/*
+ * `jts` is the set of abstract states the interpreter would reach by
+ * jumping to each candidate branch target from this step. It's
+ * `null`/`undefined` when the instruction can't branch (e.g. a
+ * `block_start`), in which case the card is hidden entirely rather
+ * than shown empty. Each target can be collapsed, and has the same
+ * Stack / Locals / Call stack / Globals breakdown shown for the current
+ * state, rather than a raw dumped string.
+ */
+function renderJumpTargets(jts) {
+  const targets = normalizeJts(jts) ?? [];
+
+  if (targets.length === 0) {
+    fillCard("jumpTargets", null);
+    return;
+  }
+
+  $("jumpTargetsCount").textContent = targets.length;
+  fillCard("jumpTargets", targets.map(JumpTarget));
+}
+
+/*
+ * A named, collapsible list of states. `previousState`, when given, is the
+ * state to highlight changes against.
+ */
+function JumpTarget({ label, title = "", states = [], previousState = null }) {
+  const expanded = van.state(true);
+
+  const unreachable = states.length === 1 && states[0] == null;
+  const meta = unreachable
+    ? "unreachable"
+    : states.length === 1
+      ? ""
+      : `${states.length} states`;
+
+  return div(
+    { class: "jump-target-item" },
+    button(
+      {
+        type: "button",
+        title,
+        class: () => classes("jump-target-header", expanded.val && "is-expanded"),
+        "aria-expanded": () => String(expanded.val),
+        onclick: () => (expanded.val = !expanded.val),
+      },
+      span({ class: "chevron" }),
+      span({ class: "jump-target-label" }, label),
+      span({ class: "jump-target-meta muted" }, meta),
+    ),
+    div(
+      { class: () => classes("jump-target-body", !expanded.val && "is-collapsed") },
+      states.map((state, index) =>
+        div(
+          { class: "jump-target-state" },
+          states.length > 1
+            ? div({ class: "jump-target-state-label muted" }, `State ${index + 1}`)
+            : null,
+          state == null
+            ? EmptyValue("unreachable", "no-state")
+            : StateGrid(state, previousState),
+        ),
+      ),
+    ),
+  );
+}
+
+function StateGrid(state, previousState) {
+  const section = (title, name) =>
+    div(
+      { class: "jump-target-state-section" },
+      div({ class: "jump-target-state-title" }, title),
+      div({ class: "values" }, Values(state[name], previousState?.[name])),
+    );
+
+  return div(
+    { class: "jump-target-state-grid" },
+    section("Stack", "stack"),
+    section("Locals", "locals"),
+    section("Call stack", "call_stack"),
+    section("Globals", "globals"),
+  );
+}
+
+function getStepLabel(state) {
+  switch (state.kind) {
+    case "block_start":
+      return `Block start · execution step ${state.id}`;
+
+    case "block_end":
+      return `Block end · execution step ${state.id}`;
+
+    default:
+      return `Execution step ${state.id}`;
+  }
+}
+
+function countLabel(values) {
+  const normalized = normalizeValues(values);
+  return normalized === null || normalized === undefined
+    ? "—"
+    : normalized.length;
+}
+
+function renderValues(elementId, values, previousValues = null) {
+  $(elementId).replaceChildren(...Values(values, previousValues));
+}
+
+/*
+ * A list of values, with those that differ from `previousValues`
+ * highlighted.
+ */
+function Values(values, previousValues = null) {
+  values = normalizeValues(values);
+  previousValues = normalizeValues(previousValues);
+
+  // `null` means there's no state at all here (e.g. the instruction
+  // traps, returns, or is otherwise unreachable) — distinct from a
+  // state that simply happens to be empty.
+  if (values === null || values === undefined) {
+    return [EmptyValue("no state", "no-state")];
+  }
+
+  // If the previous state wasn't empty, the state changed.
+  if (values.length === 0) {
+    return [EmptyValue("empty", previousValues?.length > 0 && "changed")];
+  }
+
+  return values.map((value, index) => {
+    if (!previousValues) return Value(value, null);
+
+    // Keyed entries are matched by key rather than by position, so the
+    // diff stays meaningful even when a binding appears or disappears
+    // partway through the map.
+    const previous =
+      value.key !== null
+        ? previousValues.find(({ key }) => key === value.key)
+        : previousValues[index];
+
+    if (previous?.text === value.text) return Value(value, null);
+    return Value(value, previous === undefined ? "added" : "changed");
+  });
+}
+
+/*
+ * `change` is "added", "changed", or `null` if the step left it as it was.
+ */
+function Value({ key, text, term }, change) {
+  const type = ["i32", "i64", "f32", "f64", "v128"].find((t) =>
+    text.startsWith(t),
+  );
+
+  return div(
+    {
+      class: classes("value", type && `type-${type}`, change),
+      // The value's name in the context (see `highlightTerm`).
+      ...(term !== null && { "data-term": term }),
+    },
+    // An entry from a printed map (`globals`) is bound to an index the
+    // trace names explicitly, so show it; a purely positional value
+    // (`stack`, `call_stack`) has no such name.
+    key !== null ? span({ class: "value-key" }, key) : null,
+    span({ class: "value-text" }, text),
+    term !== null ? TermName(term) : null,
+  );
+}
+
+function EmptyValue(text, modifier) {
+  return div({ class: classes("value empty-value", modifier) }, text);
+}

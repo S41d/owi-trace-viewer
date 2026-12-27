@@ -3,7 +3,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Abstract Interpreter Execution Trace</title>
-  <link id="prismTheme" rel="stylesheet" href="prism/prism-dark.css">
+  <link id="prismTheme" rel="stylesheet" href="deps/prism-dark.css">
   <link rel="stylesheet" href="style.css">
   <script>
     // Applied before first paint so there's no flash of the wrong theme
@@ -12,7 +12,7 @@
       var stored = localStorage.getItem("owi-tracer-theme");
       var theme = stored || (window.matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark");
       document.documentElement.dataset.theme = theme;
-      document.getElementById("prismTheme").href = "prism/prism-" + theme + ".css";
+      document.getElementById("prismTheme").href = "deps/prism-" + theme + ".css";
 
       var storedWidth = localStorage.getItem("owi-tracer-panel-width");
       if (storedWidth) {
@@ -138,7 +138,15 @@
     </section>
   </main>
 
-  <script src="prism/prism.js"></script>
+  <script src="deps/prism.js"></script>
+  <script src="deps/van.js"></script>
+  <script src="js/dom.js"></script>
+  <script src="js/parse.js"></script>
+  <script src="js/tree.js"></script>
+  <script src="js/terms.js"></script>
+  <script src="js/trace-list.js"></script>
+  <script src="js/evolution.js"></script>
+  <script src="js/details.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

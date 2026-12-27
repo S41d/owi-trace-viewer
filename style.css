@@ -404,9 +404,9 @@ h1 {
 }
 
 /*
- * Prism.js tokenizes WAT instruction text (see prism/prism.js's
+ * Prism.js tokenizes WAT instruction text (see deps/prism.js's
  * bundled "wasm" grammar, applied via the `language-wasm` class),
- * using whichever of prism/prism-dark.css / prism/prism-light.css
+ * using whichever of deps/prism-dark.css / deps/prism-light.css
  * matches the current theme (swapped by the toggle in app.js, via
  * the #prismTheme <link>) for token colors. Those themes are built
  * for padded, background-shaded <pre>/<code> blocks though, so

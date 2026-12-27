@@ -23,7 +23,7 @@ script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 tmp_dir="$(mktemp -d)"
 
 cp "$script_dir/style.css" "$script_dir/app.js" "$tmp_dir/"
-cp -r "$script_dir/prism" "$tmp_dir/"
+cp -r "$script_dir/js" "$script_dir/deps" "$tmp_dir/"
 
 {
   echo '<script type="application/json" id="embedded-trace">'
