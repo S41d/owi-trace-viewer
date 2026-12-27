@@ -1,0 +1,424 @@
+/*
+ * A trial theme in the style of GNOME's Adwaita (libadwaita).
+ *
+ * Only overrides style.css, and loads after it. To go back to the previous
+ * look, remove the adwaita.css <link> from index.html (and this file).
+ */
+
+/* ----------------------------------------------------------------------
+ * Colors
+ * ---------------------------------------------------------------------- */
+
+:root[data-theme="light"] {
+    --bg: #fafafb;
+    --bg-glow: transparent;
+    --text: #323237;
+    --text-muted: #66666b;
+    --text-dim: #7a7a80;
+
+    --surface: #fafafb;
+    --surface-alt: #ebebed;
+    --surface-card: #ffffff;
+    --surface-inset: #f3f3f5;
+    --surface-hover: rgb(0 0 6 / 6%);
+    --surface-active: rgb(0 0 6 / 11%);
+
+    --border: rgb(0 0 6 / 12%);
+    --border-strong: rgb(0 0 6 / 18%);
+    --border-hover: rgb(0 0 6 / 30%);
+    --divider: rgb(0 0 6 / 7%);
+    --guide: rgb(0 0 6 / 12%);
+
+    --accent: #3584e4;
+    --accent-strong: #0461be;
+    --accent-soft: rgb(53 132 228 / 14%);
+    --accent-wash: transparent;
+    --accent-wash-strong: transparent;
+
+    --type-i32: #3584e4;
+    --type-i64: #9141ac;
+    --type-f32: #2190a4;
+    --type-f64: #3a944a;
+    --type-v128: #ed5b00;
+
+    --amber: #b57500;
+    --amber-wash: rgb(229 165 10 / 14%);
+    --green: #26a269;
+    --green-wash: rgb(46 194 126 / 13%);
+    --join: #9141ac;
+    --join-wash: rgb(145 65 172 / 9%);
+    --dependency: #4b7f88;
+    --dependency-wash: rgb(75 127 136 / 7%);
+    --user: #7b6187;
+    --user-wash: rgb(123 97 135 / 7%);
+
+    --error-border: rgb(224 27 36 / 35%);
+    --error-bg: rgb(224 27 36 / 10%);
+    --error-text: #c30000;
+
+    --headerbar: #ffffff;
+    --button: rgb(0 0 6 / 8%);
+    --button-hover: rgb(0 0 6 / 12%);
+    --card-shadow:
+        0 0 0 1px rgb(0 0 6 / 3%), 0 1px 3px 1px rgb(0 0 6 / 7%),
+        0 2px 6px 2px rgb(0 0 6 / 3%);
+
+    --code-keyword: #1a5fb4;
+    --code-number: #813d9c;
+    --code-string: #26794d;
+}
+
+:root[data-theme="dark"] {
+    --bg: #222226;
+    --bg-glow: transparent;
+    --text: #ffffff;
+    --text-muted: #b4b4b8;
+    --text-dim: #96969b;
+
+    --surface: #222226;
+    --surface-alt: #2e2e32;
+    --surface-card: #343437;
+    --surface-inset: #29292d;
+    --surface-hover: rgb(255 255 255 / 7%);
+    --surface-active: rgb(255 255 255 / 13%);
+
+    --border: rgb(255 255 255 / 12%);
+    --border-strong: rgb(255 255 255 / 18%);
+    --border-hover: rgb(255 255 255 / 30%);
+    --divider: rgb(255 255 255 / 7%);
+    --guide: rgb(255 255 255 / 13%);
+
+    --accent: #3584e4;
+    --accent-strong: #81d0ff;
+    --accent-soft: rgb(53 132 228 / 28%);
+    --accent-wash: transparent;
+    --accent-wash-strong: transparent;
+
+    --type-i32: #62a0ea;
+    --type-i64: #c061cb;
+    --type-f32: #4fb8cb;
+    --type-f64: #57c07a;
+    --type-v128: #ffa348;
+
+    --amber: #cd9309;
+    --amber-wash: rgb(205 147 9 / 16%);
+    --green: #2ec27e;
+    --green-wash: rgb(46 194 126 / 14%);
+    --join: #dc8add;
+    --join-wash: rgb(192 97 203 / 14%);
+    --dependency: #8fb4ba;
+    --dependency-wash: rgb(143 180 186 / 9%);
+    --user: #b9a6bf;
+    --user-wash: rgb(185 166 191 / 9%);
+
+    --error-border: rgb(255 147 140 / 35%);
+    --error-bg: rgb(192 28 40 / 26%);
+    --error-text: #ff938c;
+
+    --headerbar: #2e2e32;
+    --button: rgb(255 255 255 / 10%);
+    --button-hover: rgb(255 255 255 / 15%);
+    --card-shadow:
+        0 0 0 1px rgb(0 0 6 / 18%), 0 1px 3px 1px rgb(0 0 6 / 14%);
+
+    --code-keyword: #99c1f1;
+    --code-number: #dc8add;
+    --code-string: #8ff0a4;
+}
+
+/* ----------------------------------------------------------------------
+ * Fonts: GNOME's own if installed. No all-capitals labels.
+ * ---------------------------------------------------------------------- */
+
+:root {
+    font-family: "Adwaita Sans", Inter, Cantarell, system-ui, sans-serif;
+}
+
+/* Buttons don't inherit it by themselves. */
+.trace-row,
+.loop-tab,
+.evolution-toggle {
+    font-family: inherit;
+}
+
+.instr.language-wasm,
+.instruction-header h2,
+.instruction-id,
+.row-step-id,
+.value,
+.context-value,
+.jump-target-header,
+.evolution-table {
+    font-family:
+        "Adwaita Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+.panel-title,
+.eyebrow,
+.state-card h3,
+.badge,
+.loop-toggle,
+.loop-tab-label,
+.loop-tab-group-header,
+.jump-target-state-title,
+.jump-target-state-label {
+    letter-spacing: 0;
+    text-transform: none;
+}
+
+.badge::first-letter,
+.loop-toggle::first-letter {
+    text-transform: uppercase;
+}
+
+.state-card h3 {
+    margin-bottom: 12px;
+    font-size: 13px;
+}
+
+.state-card h3,
+.state-card h3 .card-title,
+.panel-title {
+    color: var(--text);
+    font-weight: 700;
+}
+
+.panel-title {
+    height: 44px;
+    border-bottom: 0;
+    font-size: 13px;
+}
+
+.eyebrow {
+    font-size: 13px;
+    font-weight: 400;
+}
+
+.badge,
+.loop-toggle,
+.jump-target-state-title,
+.loop-tab-label {
+    font-size: 11px;
+}
+
+.badge {
+    border-radius: 99px;
+}
+
+[data-theme] .token.keyword {
+    color: var(--code-keyword);
+}
+
+[data-theme] .token.number {
+    color: var(--code-number);
+}
+
+[data-theme] .token.string {
+    color: var(--code-string);
+}
+
+[data-theme] .token.punctuation,
+[data-theme] .token.variable {
+    background: none;
+    color: inherit;
+}
+
+/* ----------------------------------------------------------------------
+ * Window: a header bar over a sidebar and its content, edge to edge
+ * ---------------------------------------------------------------------- */
+
+.app {
+    width: 100%;
+    padding: 0;
+}
+
+.topbar {
+    position: relative;
+    flex: none;
+    justify-content: flex-end;
+    min-height: 47px;
+    margin: 0;
+    padding: 6px;
+    border-bottom: 1px solid var(--border);
+    background: var(--headerbar);
+}
+
+.topbar h1 {
+    position: absolute;
+    left: 50%;
+    max-width: calc(100% - 340px);
+    overflow: hidden;
+    transform: translateX(-50%);
+    font-size: 15px;
+    font-weight: 700;
+    letter-spacing: 0;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.topbar-actions {
+    gap: 6px;
+}
+
+.file-button,
+.theme-toggle {
+    min-height: 34px;
+    border: 0;
+    border-radius: 9px;
+    background: var(--button);
+    color: var(--text);
+}
+
+.file-button {
+    padding: 8px 17px;
+    font-size: 14px;
+    font-weight: 700;
+    line-height: 18px;
+}
+
+.theme-toggle {
+    justify-content: center;
+    min-width: 34px;
+    background: transparent;
+}
+
+.file-button:hover,
+.theme-toggle:hover {
+    background: var(--button-hover);
+}
+
+.layout {
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+}
+
+/* A hairline, though still as easy to grab. */
+.panel-resizer {
+    border-right: 1px solid var(--border);
+    background: var(--surface-alt);
+}
+
+.details-panel {
+    padding: 24px;
+}
+
+.instruction-header {
+    padding-bottom: 18px;
+    border-bottom: 0;
+}
+
+.instruction-id {
+    border: 0;
+    border-radius: 99px;
+    padding: 5px 11px;
+    background: var(--button);
+}
+
+/* ----------------------------------------------------------------------
+ * Sidebar rows
+ * ---------------------------------------------------------------------- */
+
+.trace-list {
+    padding: 0 6px 6px;
+}
+
+.trace-row {
+    border-bottom: 0;
+    border-radius: 6px;
+}
+
+.trace-row.active {
+    --row-fill: var(--surface-active);
+    box-shadow: none;
+}
+
+.loop-toggle,
+.loop-tab {
+    border-color: transparent;
+    border-radius: 99px;
+    background: var(--button);
+    color: var(--text);
+}
+
+.loop-toggle:hover,
+.loop-tab:hover {
+    border-color: transparent;
+    background: var(--button-hover);
+}
+
+.loop-tab {
+    padding: 5px 12px;
+}
+
+.loop-toggle.is-active,
+.loop-tab.active {
+    border-color: transparent;
+    background: var(--accent);
+    color: #ffffff;
+}
+
+.loop-tab-group,
+.loop-tab-bar {
+    border-bottom: 0;
+}
+
+/* ----------------------------------------------------------------------
+ * Cards
+ * ---------------------------------------------------------------------- */
+
+.state-card {
+    border: 0;
+    border-radius: 12px;
+    box-shadow: var(--card-shadow);
+}
+
+.warnings-card {
+    box-shadow: 0 0 0 1px var(--amber);
+}
+
+.value,
+.context-value,
+.jump-target-item,
+.evolution-scroll {
+    border-color: transparent;
+    border-radius: 8px;
+}
+
+.evolution-scroll {
+    border-color: var(--border);
+}
+
+.empty-value {
+    border-color: var(--border);
+}
+
+.value[class*="type-"],
+.value.warning-value,
+.value.test-result-pass,
+.value.test-result-fail {
+    border-left-width: 4px;
+}
+
+.context-entry {
+    border-radius: 6px;
+}
+
+.term-name {
+    border-color: transparent;
+    border-radius: 99px;
+    padding: 1px 8px;
+}
+
+.is-dependency > .term-name,
+.term-name.is-dependency,
+.is-user > .term-name,
+.term-name.is-user {
+    border-color: transparent;
+}
+
+.term-name.is-linked,
+.is-linked > .term-name {
+    background: var(--accent);
+    color: #ffffff;
+}
