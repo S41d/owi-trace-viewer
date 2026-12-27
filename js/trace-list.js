@@ -415,11 +415,18 @@ function TestPassBadge() {
   return span({ class: "badge badge-pass row-badge", title: "passed" }, "✓");
 }
 
+/*
+ * An icon rather than a badge with text, to stand out from the ones for joins
+ * and widens. What the warnings say is in the tooltip and the details.
+ */
 function WarningBadge(warnings) {
-  return span(
-    { class: "badge badge-warning row-badge", title: warnings.join("\n") },
-    "warning",
-  );
+  const title = warnings.join("\n");
+  return span({
+    class: "warning-icon",
+    role: "img",
+    title,
+    "aria-label": `Warning: ${title}`,
+  });
 }
 
 /*

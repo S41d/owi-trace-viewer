@@ -57,6 +57,7 @@
             <span class="legend-jump" title="A block that the selected branch can jump to">branch target</span>
             <span class="legend-join" title="Branches merging back together">join</span>
             <span class="legend-widen" title="The end of a loop iteration">widen</span>
+            <span class="legend-warning" title="The interpreter raised a warning on this instruction"><i class="warning-icon"></i>warning</span>
           </div>
           <div class="trace-legend-items for-value">
             <span class="legend-origin">computes it</span>
@@ -121,7 +122,7 @@
           </div>
 
           <section id="warningsCard" class="state-card full-width-card warnings-card is-hidden">
-            <h3>Warnings <span id="warningsCount"></span></h3>
+            <h3><span class="card-title"><i class="warning-icon"></i>Warnings</span> <span id="warningsCount"></span></h3>
             <div id="warnings" class="values"></div>
           </section>
 
