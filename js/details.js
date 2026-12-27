@@ -37,6 +37,7 @@ function TermName(term, props = {}) {
       onclick: () => {
         selectState(producer);
         findRow(producer)?.scrollIntoView({ block: "nearest" });
+        highlightVisibleRows();
       },
     },
     term,
@@ -104,44 +105,27 @@ function renderTestResult(testRes) {
 function renderContext(context, previousContext = null) {
   const parsed = context ? parseContext(context) : null;
 
+  $("contextId").textContent = parsed ? `#${parsed.id}` : "";
+  $("contextLegend").classList.toggle("is-hidden", termDefinitions.size === 0);
+
   if (parsed === null) {
     // An unexpected printer format is still worth showing verbatim.
     fillCard("context", context ? [context] : null);
     return;
   }
 
-  const previousEntries =
-    previousContext && parseContext(previousContext)?.entries;
-  const previousValues =
-    previousEntries &&
-    new Map(previousEntries.map(({ term, value }) => [term, value]));
+  const previousValues = contextValues(previousContext);
 
   const changeOf = ({ term, value }) => {
     if (!previousValues || previousValues.get(term) === value) return null;
     return previousValues.has(term) ? "changed" : "added";
   };
 
-  fillCard("context", [
-    span(
-      { class: "context-id" },
-      "Context id ",
-      strong(parsed.id),
-      termDefinitions.size > 0 ? ContextLegend() : null,
-    ),
-    ...(parsed.entries.length > 0
+  fillCard(
+    "context",
+    parsed.entries.length > 0
       ? parsed.entries.map((entry) => ContextEntry(entry, changeOf(entry)))
-      : [span({ class: "context-empty" }, "empty")]),
-  ]);
-}
-
-function ContextLegend() {
-  return span(
-    {
-      class: "context-legend",
-      title: "Point at a value to see what it depends on and what uses it",
-    },
-    span({ class: "legend-dependency" }, "depends on"),
-    span({ class: "legend-user" }, "used by"),
+      : [span({ class: "context-empty" }, "empty")],
   );
 }
 
@@ -176,6 +160,9 @@ function ContextEntry({ term, value }, change) {
 function highlightTerm(term) {
   const dependencies = termDependencies(term);
   const users = termUsers(term);
+
+  // Hides what the step changed meanwhile, to keep the two apart.
+  $("details").classList.toggle("is-tracing", term !== undefined);
 
   document.querySelectorAll(".details-panel [data-term]").forEach((node) => {
     node.classList.toggle("is-linked", node.dataset.term === term);
@@ -303,7 +290,7 @@ function ConvergedBadge(converged) {
  * `null`/`undefined` when the instruction can't branch (e.g. a
  * `block_start`), in which case the card is hidden entirely rather
  * than shown empty. Each target can be collapsed, and has the same
- * Stack / Locals / Call stack / Globals breakdown shown for the current
+ * Stack / Locals / Globals breakdown shown for the current
  * state, rather than a raw dumped string.
  */
 function renderJumpTargets(jts) {
@@ -348,34 +335,43 @@ function JumpTarget({ label, title = "", states = [], previousState = null }) {
     ),
     div(
       { class: () => classes("jump-target-body", !expanded.val && "is-collapsed") },
-      states.map((state, index) =>
+      div(
+        { class: "jump-target-clip" },
         div(
-          { class: "jump-target-state" },
-          states.length > 1
-            ? div({ class: "jump-target-state-label muted" }, `State ${index + 1}`)
-            : null,
-          state == null
-            ? EmptyValue("unreachable", "no-state")
-            : StateGrid(state, previousState),
+          { class: "jump-target-content" },
+          states.map((state, index) =>
+            div(
+              { class: "jump-target-state" },
+              states.length > 1
+                ? div({ class: "jump-target-state-label muted" }, `State ${index + 1}`)
+                : null,
+              state == null
+                ? EmptyValue("unreachable", "no-state")
+                : StateGrid(state, previousState),
+            ),
+          ),
         ),
       ),
     ),
   );
 }
 
+/*
+ * The call stack is left out: only calling or returning from a function
+ * changes it, so it's always the current step's.
+ */
 function StateGrid(state, previousState) {
-  const section = (title, name) =>
+  const section = (title, name, Component = Values) =>
     div(
       { class: "jump-target-state-section" },
       div({ class: "jump-target-state-title" }, title),
-      div({ class: "values" }, Values(state[name], previousState?.[name])),
+      div({ class: "values" }, Component(state[name], previousState?.[name])),
     );
 
   return div(
     { class: "jump-target-state-grid" },
-    section("Stack", "stack"),
+    section("Stack", "stack", StackValues),
     section("Locals", "locals"),
-    section("Call stack", "call_stack"),
     section("Globals", "globals"),
   );
 }
@@ -438,6 +434,14 @@ function Values(values, previousValues = null) {
     if (previous?.text === value.text) return Value(value, null);
     return Value(value, previous === undefined ? "added" : "changed");
   });
+}
+
+/*
+ * The top of the stack first. The trace has it last, which is also what the
+ * comparison goes by: pushing or popping leaves the values below in place.
+ */
+function StackValues(values, previousValues) {
+  return Values(values, previousValues).reverse();
 }
 
 /*

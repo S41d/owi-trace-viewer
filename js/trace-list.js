@@ -14,6 +14,7 @@ let collapsedBlocks = new Set();
  * Per-block loop-iteration tab view: a block's fixpoint iterations are
  * rendered as a tab strip inside that block (see `LoopTabs`) when
  * the block's own toggle button is active, instead of the plain rows.
+ * Active for every loop when a trace is loaded.
  */
 let tabModeBlocks = new Set();
 
@@ -59,12 +60,19 @@ function LoopTabs(blockNode) {
       `Loop · ${widenCount} iteration${widenCount === 1 ? "" : "s"}`,
     ),
     div(
-      { class: "loop-tab-bar" },
+      {
+        class: "loop-tab-bar",
+        // What its width depends on (see style.css).
+        style: `--tabs: ${iterations.length}; --depth: ${blockAncestors[blockIndex].length + 1}`,
+      },
       iterations.map((iteration, position) =>
         LoopTab(iteration, position === activeTab),
       ),
     ),
-    div({ class: "loop-tab-rows" }, Rows(iterations[activeTab].nodes)),
+    div(
+      { class: "loop-tab-rows" },
+      div({ class: "loop-tab-page" }, Rows(iterations[activeTab].nodes)),
+    ),
   );
 }
 
@@ -109,7 +117,7 @@ function toggleLoopTabs(blockIndex) {
     // Only make sense if the block is expanded.
     collapsedBlocks.delete(blockIndex);
   }
-  renderList();
+  animateList(renderList);
 }
 
 function renderList() {
@@ -124,6 +132,7 @@ function renderList() {
   // anchored at the same edge regardless of nesting depth, instead of
   // each row separately deciding how wide it needs to be.
   $("traceList").replaceChildren(div({ class: "trace-tree" }, Rows(traceTree)));
+  highlightVisibleRows();
 
   $("stepCount").textContent = `${trace.length} steps`;
   $("stepCount").title = isLongTrace()
@@ -165,10 +174,28 @@ function Rows(nodes) {
           ),
           "data-block-index": start.index,
         },
+        BlockGuide(start.index),
         div({ class: "block-children-inner" }, BlockContents(node)),
       ),
       ...(end ? [Row(end.state, end.index)] : []),
     ];
+  });
+}
+
+/*
+ * The clickable area around a block's indent guide, which closes the block.
+ * For the mouse only: the start row's chevron does the same by keyboard.
+ */
+function BlockGuide(blockIndex) {
+  return div({
+    class: "block-guide",
+    title: "Collapse block",
+    onclick: () => {
+      toggleBlock(blockIndex);
+      // From far down a long block, its start row can be out of view.
+      findRow(blockIndex)?.scrollIntoView({ block: "nearest" });
+      highlightVisibleRows();
+    },
   });
 }
 
@@ -259,6 +286,8 @@ function InnerButton({ onactivate, ...props }, ...children) {
       role: "button",
       tabindex: "0",
       onclick: activate,
+      // Two quick clicks are just that, not the row's double click as well.
+      ondblclick: (event) => event.stopPropagation(),
       onkeydown: (event) => {
         if (event.key === "Enter" || event.key === " ") activate(event);
       },
@@ -377,7 +406,47 @@ function toggleBlock(startIndex) {
     collapsedBlocks.add(startIndex);
   }
 
-  renderList();
+  animateBlock(startIndex, renderList);
+}
+
+/*
+ * Highlights the rows in view right away. `visibilityObserver` would get to
+ * them too, but only after they've been drawn once without colors, which
+ * shows as a flash whenever the list is rebuilt.
+ */
+function highlightVisibleRows() {
+  if (isLongTrace()) return;
+  visibleRows(HIGHLIGHT_MARGIN).forEach((row) => {
+    highlightNow(row.querySelector(".instr"));
+  });
+}
+
+/*
+ * The rows in view, or at most `margin` pixels out of it.
+ */
+function visibleRows(margin = 0) {
+  const rows = [...rowsByIndex.values()];
+  const { top, bottom } = $("traceList").getBoundingClientRect();
+
+  // Rows are in the order they're shown, so search for the first visible one.
+  let first = 0;
+  let end = rows.length;
+  while (first < end) {
+    const middle = (first + end) >> 1;
+    const isAbove = rows[middle].getBoundingClientRect().bottom < top - margin;
+    if (isAbove) first = middle + 1;
+    else end = middle;
+  }
+
+  let last = first;
+  while (
+    last < rows.length &&
+    rows[last].getBoundingClientRect().top <= bottom + margin
+  ) {
+    last++;
+  }
+
+  return rows.slice(first, last);
 }
 
 function findRow(index) {
@@ -391,7 +460,12 @@ function findRow(index) {
  * Rows that aren't shown (a collapsed block, another tab) are left alone.
  */
 function markInstructions(term) {
-  const marks = ["marks-origin", "marks-dependency", "marks-user"];
+  const marks = [
+    "marks-origin",
+    "marks-dependency",
+    "marks-user",
+    "marks-changed",
+  ];
   document
     .querySelectorAll(marks.map((mark) => `.trace-row.${mark}`).join(", "))
     .forEach((row) => row.classList.remove(...marks));
@@ -403,7 +477,10 @@ function markInstructions(term) {
   (termDefinitions.get(term)?.operands ?? []).forEach((operand) => {
     findRow(producerOf(operand, producer))?.classList.add("marks-dependency");
   });
-  consumersOf(term, selected).forEach((consumer) => {
+  stepsFor(termConsumers, term, selected).forEach((consumer) => {
     findRow(consumer)?.classList.add("marks-user");
+  });
+  stepsFor(termChanges, term, selected).forEach((step) => {
+    findRow(step)?.classList.add("marks-changed");
   });
 }

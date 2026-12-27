@@ -21,6 +21,12 @@ let termProducers = new Map();
 
 let termConsumers = new Map();
 
+/*
+ * The same for the instructions that changed what's known about a term
+ * without computing it again, as a branch does with its condition.
+ */
+let termChanges = new Map();
+
 const INFIX_OPERATORS = {
   add: "+",
   sub: "-",
@@ -51,6 +57,39 @@ function stateAfter(index) {
 
   const state = event.kind === "widen" ? widenResult(index) : event;
   return Array.isArray(state?.stack) ? state : null;
+}
+
+/*
+ * The state to compare an event's own with, to tell what it changed, or
+ * `null` if there isn't one.
+ *
+ * A `br` (or `br_table`, but not `br_if`, which can go on to the next
+ * instruction) jumps straight to its target: what counts after it is whatever came
+ * before the branch, two steps back, not the branch instruction's own
+ * (now-discarded) state. The previous event can also be a wast event (a
+ * block/assertion boundary), which has no `.instr` at all.
+ * A widen's result is compared with the state its iteration began from, so
+ * what stands out is what widening changed.
+ */
+function stateBefore(index) {
+  const event = trace[index];
+  if (event.kind === "widen") return widenInput(event, "previous");
+  if (event.instr.startsWith("br ")) return null;
+
+  const previous = trace[index - 1] ?? null;
+  return previous &&
+    !isWastEvent(previous) &&
+    /^br(_table)? /.test(previous.instr)
+    ? (trace[index - 2] ?? null)
+    : previous;
+}
+
+/*
+ * What a printed context says about each term, or `null` without one.
+ */
+function contextValues(context) {
+  const entries = context ? parseContext(context)?.entries : null;
+  return entries && new Map(entries.map(({ term, value }) => [term, value]));
 }
 
 /*
@@ -146,6 +185,7 @@ function collectDefinitions() {
   termUses = new Map();
   termProducers = new Map();
   termConsumers = new Map();
+  termChanges = new Map();
 
   const record = (map, term, index) => {
     if (term === null) return;
@@ -184,6 +224,16 @@ function collectDefinitions() {
     if (!isWastEvent(event) && (event.kind === "step" || event.kind === "block_start")) {
       consumedValues(event.instr, before, after).forEach((value) => {
         record(termConsumers, value.term, index);
+      });
+    }
+
+    const contextBefore = after && stateBefore(index)?.context;
+    if (event.context && contextBefore && event.context !== contextBefore) {
+      const valuesBefore = contextValues(contextBefore);
+      contextValues(event.context)?.forEach((value, term) => {
+        if (valuesBefore?.has(term) && valuesBefore.get(term) !== value) {
+          record(termChanges, term, index);
+        }
       });
     }
 
@@ -245,17 +295,18 @@ function producerOf(term, index) {
 }
 
 /*
- * The instructions using the value of `term` seen from `index`, up to the
- * next time that term is computed.
+ * The instructions that, according to `steps` (`termConsumers` or
+ * `termChanges`), use or change the value of `term` seen from `index`: up to
+ * the next time that term is computed.
  */
-function consumersOf(term, index) {
+function stepsFor(steps, term, index) {
   const producer = producerOf(term, index);
   if (producer === undefined) return [];
 
   const next =
     termProducers.get(term).find((other) => other > producer) ?? Infinity;
-  return (termConsumers.get(term) ?? []).filter(
-    (consumer) => consumer > producer && consumer < next,
+  return (steps.get(term) ?? []).filter(
+    (step) => step > producer && step < next,
   );
 }
 

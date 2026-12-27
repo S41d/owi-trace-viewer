@@ -11,8 +11,8 @@
 const showUnchangedValues = van.state(false);
 
 /*
- * One row per local / global / stack slot, holding its printed value at
- * the start of each iteration (`null` where it doesn't exist).
+ * One row per local / global / stack slot, holding its value (`text` and
+ * `term`) at the start of each iteration, or `null` where it doesn't exist.
  *
  * A widen event records no resulting state, but its "previous" input is
  * the state that iteration started from: the interpreter widens it with
@@ -37,7 +37,7 @@ function collectEvolution(widens) {
         if (!rows.has(label)) {
           rows.set(label, { label, section, values: widens.map(() => null) });
         }
-        rows.get(label).values[column] = value.text;
+        rows.get(label).values[column] = value;
       });
     });
   });
@@ -74,7 +74,7 @@ function renderEvolution(index) {
 function Evolution({ widens, index }) {
   const rows = collectEvolution(widens).map((row) => ({
     ...row,
-    isChanging: row.values.some((value) => value !== row.values[0]),
+    isChanging: row.values.some((value) => value?.text !== row.values[0]?.text),
   }));
   const unchangedCount = rows.filter((row) => !row.isChanging).length;
   const changesNothing = unchangedCount === rows.length;
@@ -136,15 +136,18 @@ function EvolutionRow({ label, values, isChanging, widens, index }) {
     values.map((value, column) => {
       // Most cells here are changes, so they're only marked lightly,
       // except in the selected iteration's column (see style.css).
-      const change = value === values[column - 1] ? "is-same" : "is-changed";
+      const isSame = value?.text === values[column - 1]?.text;
+      const change = isSame ? "is-same" : "is-changed";
       return td(
         {
           class: classes(
             column > 0 && change,
             widens[column] === index && "is-current",
           ),
+          // The value's name in the context (see `highlightTerm`).
+          ...(value?.term && { "data-term": value.term }),
         },
-        value ?? "—",
+        value?.text ?? "—",
       );
     }),
   );

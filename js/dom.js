@@ -7,6 +7,11 @@
  */
 const LONG_TRACE_LENGTH = 100000;
 
+/*
+ * How far outside the visible area rows are already highlighted, in pixels.
+ */
+const HIGHLIGHT_MARGIN = 300;
+
 const $ = (id) => document.getElementById(id);
 
 /*
@@ -14,8 +19,7 @@ const $ = (id) => document.getElementById(id);
  * creates one; `null` children are skipped, and a function as a prop or a
  * child is re-run when a `van.state` it reads changes (see deps/van.js).
  */
-const { button, code, div, p, span, strong, table, tbody, td, th, thead, tr } =
-  van.tags;
+const { button, code, div, p, span, table, tbody, td, th, thead, tr } = van.tags;
 
 /*
  * Joins class names, leaving out the falsy ones.
@@ -74,14 +78,17 @@ function isLongTrace() {
 const visibilityObserver = new IntersectionObserver(
   (entries) => {
     entries.forEach(({ isIntersecting, target }) => {
-      if (!isIntersecting) return;
-      visibilityObserver.unobserve(target);
-      Prism.highlightElement(target);
+      if (isIntersecting) highlightNow(target);
     });
   },
   // Slightly ahead of the visible area, so scrolling doesn't show it happen.
-  { root: $("traceList"), rootMargin: "300px" },
+  { root: $("traceList"), rootMargin: `${HIGHLIGHT_MARGIN}px` },
 );
+
+function highlightNow(element) {
+  visibilityObserver.unobserve(element);
+  if (!element.querySelector(".token")) Prism.highlightElement(element);
+}
 
 /*
  * The details panel's instruction header shows a wast command's full

@@ -5,8 +5,6 @@
   <title>Abstract Interpreter Execution Trace</title>
   <link id="prismTheme" rel="stylesheet" href="deps/prism-dark.css">
   <link rel="stylesheet" href="style.css">
-  <!-- Trial theme: remove this line to go back to the previous look. -->
-  <link rel="stylesheet" href="deps/adwaita.css">
   <script>
     // Applied before first paint so there's no flash of the wrong theme
     // (app theme, and which Prism theme matches it).
@@ -82,8 +80,15 @@
           </section>
 
           <section id="contextCard" class="state-card full-width-card is-hidden">
-            <h3>Context</h3>
-            <pre id="context" class="context-value"></pre>
+            <h3>
+              <span class="card-title">Context <span id="contextId"></span></span>
+              <span id="contextLegend" class="context-legend" title="Point at a value to see what it depends on, what uses it and which instructions changed it">
+                <span class="legend-dependency">depends on</span>
+                <span class="legend-user">used by</span>
+                <span class="legend-changed">changed by</span>
+              </span>
+            </h3>
+            <div id="context" class="context-value"></div>
           </section>
 
           <section id="evolutionCard" class="state-card full-width-card is-hidden">
@@ -143,6 +148,7 @@
   <script src="deps/prism.js"></script>
   <script src="deps/van.js"></script>
   <script src="js/dom.js"></script>
+  <script src="js/motion.js"></script>
   <script src="js/parse.js"></script>
   <script src="js/tree.js"></script>
   <script src="js/terms.js"></script>

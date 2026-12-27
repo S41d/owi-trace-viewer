@@ -9,23 +9,28 @@
 let selected = 0;
 
 function selectState(index) {
+  animateCards(() => showState(index));
+}
+
+function showState(index) {
   const previouslySelected = selected;
   selected = index;
 
   const state = trace[index];
-  const previousState = index > 0 ? trace[index - 1] : null;
-  const previousState2 = index > 1 ? trace[index - 2] : null;
 
   const ancestors = blockAncestors[index] || [];
-  const wasHidden = ancestors.some((a) => collapsedBlocks.has(a));
+  const closedBlock = ancestors.find((a) => collapsedBlocks.has(a));
 
   ancestors.forEach((a) => collapsedBlocks.delete(a));
 
   // A row in a collapsed block, or in a loop iteration whose tab isn't open,
-  // doesn't exist in the DOM; re-rendering opens the right tab. Otherwise leave the rows alone,
-  // since replacing them mid-double-click would swallow the dblclick.
-  if (wasHidden || !findRow(index)) {
-    renderList();
+  // doesn't exist in the DOM; re-rendering opens the right tab. Otherwise
+  // leave the rows alone, since replacing them mid-double-click would
+  // swallow the dblclick.
+  if (closedBlock !== undefined) {
+    animateBlock(closedBlock, renderList);
+  } else if (!findRow(index)) {
+    animateList(renderList);
   }
 
   findRow(previouslySelected)?.classList.remove("active");
@@ -62,26 +67,11 @@ function selectState(index) {
   let diffAgainst = null;
 
   if (hasState) {
-    /*
-     * A `br` jumps straight to its target: the "previous" state to diff
-     * against is whatever came before the branch, two steps back, not
-     * the branch instruction's own (now-discarded) state. `previousState`
-     * can also be a wast event (a block/assertion boundary), which has no
-     * `.instr` at all, so that check is skipped rather than crashing.
-     * A widen's result is compared with the state its iteration began
-     * from, so what stands out is what widening changed.
-     */
-    diffAgainst = isWiden
-      ? widenInput(state, "previous")
-      : state.instr.startsWith("br ")
-      ? null
-      : previousState &&
-          !isWastEvent(previousState) &&
-          previousState.instr.startsWith("br")
-        ? previousState2
-        : previousState;
+    diffAgainst = stateBefore(index);
 
-    renderValues("stack", shownState.stack, diffAgainst?.stack);
+    $("stack").replaceChildren(
+      ...StackValues(shownState.stack, diffAgainst?.stack),
+    );
     renderValues("locals", shownState.locals, diffAgainst?.locals);
     renderValues("callStack", shownState.call_stack, diffAgainst?.call_stack);
     renderValues("globals", shownState.globals, diffAgainst?.globals);
@@ -119,7 +109,8 @@ function loadTrace(parsed) {
   trace = events;
   traceTree = buildTree(trace);
   selected = 0;
-  tabModeBlocks = new Set();
+  // Loops start out showing their iterations as tabs.
+  tabModeBlocks = new Set(Object.keys(blockWidens).map(Number));
   activeLoopTabs = new Map();
 
   // All blocks start collapsed; selecting a step inside one (see the
@@ -169,9 +160,18 @@ $("themeToggle").addEventListener("click", () => {
   const current = document.documentElement.dataset.theme;
   const next = current === "light" ? "dark" : "light";
 
-  document.documentElement.dataset.theme = next;
+  const apply = () => {
+    document.documentElement.dataset.theme = next;
+    $("prismTheme").href = `deps/prism-${next}.css`;
+  };
   localStorage.setItem(THEME_KEY, next);
-  $("prismTheme").href = `deps/prism-${next}.css`;
+
+  // Fades the whole page over, where the browser can.
+  if (document.startViewTransition && canAnimate()) {
+    document.startViewTransition(apply);
+  } else {
+    apply();
+  }
 });
 
 /* ------------------------------------------------------------------
@@ -252,6 +252,8 @@ document.addEventListener("keydown", (event) => {
   if (trace.length === 0) {
     return;
   }
+
+  setRapid(event.repeat);
 
   let nextIndex = selected;
 
@@ -337,3 +339,6 @@ if (embeddedTrace) {
     selectState(0);
   }
 }
+
+document.addEventListener("keyup", () => setRapid(false));
+window.addEventListener("blur", () => setRapid(false));

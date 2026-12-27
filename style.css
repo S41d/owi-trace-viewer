@@ -1,117 +1,129 @@
+/* Registered as a color so that it can be animated (see `.trace-row`). */
+@property --row-fill {
+    syntax: "<color>";
+    inherits: true;
+    initial-value: transparent;
+}
+
 :root {
-    font-family:
-        Inter,
-        ui-sans-serif,
-        system-ui,
-        -apple-system,
-        BlinkMacSystemFont,
-        "Segoe UI",
-        sans-serif;
+    font-family: "Adwaita Sans", Inter, Cantarell, system-ui, sans-serif;
     font-synthesis: none;
+    --mono:
+        "Adwaita Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 
     /* ------------------------------------------------------------
-     * Theme tokens (dark, default)
+     * Theme tokens (dark, default), after GNOME's Adwaita
      * ------------------------------------------------------------ */
-    --bg: #0d0f14;
-    --bg-glow: rgba(85, 100, 180, 0.12);
-    --text: #e7eaf0;
-    --text-muted: #858c9d;
-    --text-dim: #6e7584;
+    --bg: #222226;
+    --text: #ffffff;
+    --text-muted: #b4b4b8;
+    --text-dim: #96969b;
 
-    --surface: #111319;
-    --surface-alt: #0f1116;
-    --surface-card: #15181f;
-    --surface-inset: #101218;
-    --surface-hover: #161920;
-    --surface-active: #1b202a;
+    --surface: #222226;
+    --surface-alt: #2e2e32;
+    --surface-card: #343437;
+    --surface-inset: #29292d;
+    --surface-hover: rgb(255 255 255 / 7%);
+    --surface-active: rgb(255 255 255 / 20%);
 
-    --border: #292e38;
-    --border-strong: #303642;
-    --border-hover: #4a5262;
-    --divider: #1d2027;
-    --guide: #242835;
+    --border: rgb(255 255 255 / 12%);
+    --border-strong: rgb(255 255 255 / 18%);
+    --border-hover: rgb(255 255 255 / 30%);
+    --divider: rgb(255 255 255 / 7%);
+    --guide: rgb(255 255 255 / 13%);
 
-    --shadow: rgba(0, 0, 0, 0.25);
+    /* What is active: selected, focused or pointed at. */
+    --accent: #3584e4;
+    --accent-soft: rgb(53 132 228 / 28%);
+    --on-accent: #ffffff;
 
-    --accent: #8da2ff;
-    --accent-strong: #a9b8ff;
-    --accent-soft: rgba(141, 162, 255, 0.15);
-    --accent-wash: rgba(141, 162, 255, 0.035);
-    --accent-wash-strong: rgba(141, 162, 255, 0.025);
+    --type-i32: #62a0ea;
+    --type-i64: #c061cb;
+    --type-f32: #4fb8cb;
+    --type-f64: #57c07a;
+    --type-v128: #ffa348;
 
-    --type-i32: #7586d9;
-    --type-i64: #9b7ac7;
-    --type-f32: #4fb0c6;
-    --type-f64: #5aa87a;
-    --type-v128: #d68a4c;
+    --amber: #cd9309;
+    --amber-wash: rgb(205 147 9 / 16%);
+    --green: #2ec27e;
+    --green-wash: rgb(46 194 126 / 14%);
+    --join: #dc8add;
+    --join-wash: rgb(192 97 203 / 14%);
+    --dependency: #d3a07f;
+    --dependency-wash: rgb(211 160 127 / 12%);
+    --user: #ad9ad6;
+    --user-wash: rgb(173 154 214 / 11%);
 
-    --amber: #b89a4a;
-    --amber-wash: rgba(184, 154, 74, 0.12);
-    --green: #628b6b;
-    --green-wash: rgba(98, 139, 107, 0.12);
-    --join: #9b7ac7;
-    --join-wash: rgba(155, 122, 199, 0.12);
-    --dependency: #7daaa5;
-    --dependency-wash: rgba(125, 170, 165, 0.09);
-    --user: #a797c4;
-    --user-wash: rgba(167, 151, 196, 0.1);
-
-    --error-border: #5d3434;
-    --error-bg: #211516;
-    --error-text: #e4a5a5;
+    --error-border: rgb(255 147 140 / 35%);
+    --error-bg: rgb(192 28 40 / 26%);
+    --error-text: #ff938c;
 
     color: var(--text);
     background: var(--bg);
+    --headerbar: #2e2e32;
+    --button: rgb(255 255 255 / 10%);
+    --button-hover: rgb(255 255 255 / 15%);
+    --button-checked: rgb(255 255 255 / 30%);
+    --active-toggle: rgb(255 255 255 / 20%);
+    --card-shadow: 0 0 0 1px rgb(0 0 6 / 18%), 0 1px 3px 1px rgb(0 0 6 / 14%);
+    --code-keyword: #99c1f1;
+    --code-number: #dc8add;
+    --code-string: #8ff0a4;
 }
 
 :root[data-theme="light"] {
-    --bg: #f4f5f9;
-    --bg-glow: rgba(85, 100, 180, 0.08);
-    --text: #1c2029;
-    --text-muted: #656d80;
-    --text-dim: #8b91a1;
+    --bg: #fafafb;
+    --text: #323237;
+    --text-muted: #66666b;
+    --text-dim: #7a7a80;
 
-    --surface: #ffffff;
-    --surface-alt: #f7f8fb;
+    --surface: #fafafb;
+    --surface-alt: #ebebed;
     --surface-card: #ffffff;
-    --surface-inset: #f2f3f7;
-    --surface-hover: #cdd8fc;
-    --surface-active: #e7eaf6;
+    --surface-inset: #f3f3f5;
+    --surface-hover: rgb(0 0 6 / 6%);
+    --surface-active: rgb(0 0 6 / 17%);
 
-    --border: #dde1ea;
-    --border-strong: #cdd2de;
-    --border-hover: #aeb5c7;
-    --divider: #e5e8f0;
-    --guide: #dde1ea;
+    --border: rgb(0 0 6 / 12%);
+    --border-strong: rgb(0 0 6 / 18%);
+    --border-hover: rgb(0 0 6 / 30%);
+    --divider: rgb(0 0 6 / 7%);
+    --guide: rgb(0 0 6 / 12%);
 
-    --shadow: rgba(30, 40, 80, 0.1);
+    --accent: #3584e4;
+    --accent-soft: rgb(53 132 228 / 14%);
+    --on-accent: #ffffff;
 
-    --accent: #4d5fc9;
-    --accent-strong: #3947a8;
-    --accent-soft: rgba(77, 95, 201, 0.12);
-    --accent-wash: rgba(77, 95, 201, 0.05);
-    --accent-wash-strong: rgba(77, 95, 201, 0.035);
+    --type-i32: #3584e4;
+    --type-i64: #9141ac;
+    --type-f32: #2190a4;
+    --type-f64: #3a944a;
+    --type-v128: #ed5b00;
 
-    --type-i32: #4a5bb0;
-    --type-i64: #7654a0;
-    --type-f32: #1f8fb0;
-    --type-f64: #4a8f3f;
-    --type-v128: #b3651f;
+    --amber: #b57500;
+    --amber-wash: rgb(229 165 10 / 14%);
+    --green: #26a269;
+    --green-wash: rgb(46 194 126 / 13%);
+    --join: #9141ac;
+    --join-wash: rgb(145 65 172 / 9%);
+    --dependency: #8a5a44;
+    --dependency-wash: rgb(138 90 68 / 9%);
+    --user: #715a9a;
+    --user-wash: rgb(113 90 154 / 8%);
 
-    --amber: #9c7a1e;
-    --amber-wash: rgba(156, 122, 30, 0.1);
-    --green: #3f7a4c;
-    --green-wash: rgba(63, 122, 76, 0.1);
-    --join: #7654a0;
-    --join-wash: rgba(118, 84, 160, 0.1);
-    --dependency: #45766f;
-    --dependency-wash: rgba(69, 118, 111, 0.07);
-    --user: #725e96;
-    --user-wash: rgba(114, 94, 150, 0.07);
-
-    --error-border: #e3b3b3;
-    --error-bg: #fbeaea;
-    --error-text: #a13b3b;
+    --error-border: rgb(224 27 36 / 35%);
+    --error-bg: rgb(224 27 36 / 10%);
+    --error-text: #c30000;
+    --headerbar: #ffffff;
+    --button: rgb(0 0 6 / 8%);
+    --button-hover: rgb(0 0 6 / 12%);
+    --button-checked: rgb(0 0 6 / 24%);
+    --active-toggle: #ffffff;
+    --card-shadow: 0 0 0 1px rgb(0 0 6 / 3%), 0 1px 3px 1px rgb(0 0 6 / 7%),
+        0 2px 6px 2px rgb(0 0 6 / 3%);
+    --code-keyword: #1a5fb4;
+    --code-number: #813d9c;
+    --code-string: #26794d;
 }
 
 * {
@@ -132,19 +144,17 @@ body {
      */
     overflow: hidden;
     color: var(--text);
-    background:
-        radial-gradient(circle at 80% 0%, var(--bg-glow), transparent 32rem),
-        var(--bg);
+    background: var(--bg);
     transition:
         background-color 0.2s,
         color 0.2s;
 }
 
 .app {
-    width: min(1800px, 100%);
+    width: 100%;
     height: 100vh;
     margin: 0 auto;
-    padding: 28px;
+    padding: 0;
     display: flex;
     flex-direction: column;
 }
@@ -152,15 +162,22 @@ body {
 .topbar {
     display: flex;
     align-items: center;
-    justify-content: space-between;
+    justify-content: flex-end;
     gap: 20px;
     margin-bottom: 22px;
+    position: relative;
+    flex: none;
+    min-height: 47px;
+    margin: 0;
+    padding: 6px;
+    border-bottom: 1px solid var(--border);
+    background: var(--headerbar);
 }
 
 .topbar-actions {
     display: flex;
     align-items: center;
-    gap: 10px;
+    gap: 6px;
 }
 
 h1,
@@ -170,9 +187,17 @@ p {
     margin: 0;
 }
 
-h1 {
-    font-size: 22px;
-    letter-spacing: -0.02em;
+/* Centered on the window, whatever is beside it. */
+.topbar h1 {
+    position: absolute;
+    left: 50%;
+    max-width: calc(100% - 340px);
+    overflow: hidden;
+    transform: translateX(-50%);
+    font-size: 15px;
+    font-weight: 700;
+    text-overflow: ellipsis;
+    white-space: nowrap;
 }
 
 .topbar p {
@@ -183,19 +208,22 @@ h1 {
 
 .file-button {
     cursor: pointer;
-    border: 1px solid var(--border-strong);
-    background: var(--surface-alt);
+    border: 0;
+    background: var(--button);
     color: var(--text);
-    border-radius: 8px;
-    padding: 9px 13px;
-    font-size: 13px;
+    border-radius: 9px;
+    padding: 8px 17px;
+    font-size: 14px;
     transition:
         background 0.15s,
         border-color 0.15s;
+    min-height: 34px;
+    font-weight: 700;
+    line-height: 18px;
 }
 
 .file-button:hover {
-    background: var(--surface-hover);
+    background: var(--button-hover);
     border-color: var(--border-hover);
 }
 
@@ -213,19 +241,22 @@ h1 {
     align-items: center;
     gap: 6px;
     cursor: pointer;
-    border: 1px solid var(--border-strong);
-    background: var(--surface-alt);
-    color: var(--text-muted);
-    border-radius: 8px;
+    border: 0;
+    background: transparent;
+    color: var(--text);
+    border-radius: 9px;
     padding: 8px 10px;
     transition:
         background 0.15s,
         border-color 0.15s,
         color 0.15s;
+    min-height: 34px;
+    justify-content: center;
+    min-width: 34px;
 }
 
 .theme-toggle:hover {
-    background: var(--surface-hover);
+    background: var(--button-hover);
     border-color: var(--border-hover);
     color: var(--text);
 }
@@ -256,17 +287,18 @@ h1 {
     grid-template-columns: minmax(280px, var(--trace-panel-width, 480px)) 6px 1fr;
     flex: 1;
     min-height: 0;
-    border: 1px solid var(--border);
-    border-radius: 8px;
+    border: 0;
+    border-radius: 0;
     overflow: hidden;
     background: var(--surface);
-    box-shadow: 0 20px 60px var(--shadow);
+    box-shadow: none;
 }
 
 .panel-resizer {
     position: relative;
     cursor: col-resize;
-    background: var(--border);
+    background: var(--surface-alt);
+    border-right: 1px solid var(--border);
 }
 
 .panel-resizer::after {
@@ -294,30 +326,30 @@ h1 {
 
 .panel-title {
     flex: none;
-    height: 50px;
+    height: 44px;
     padding: 0 16px;
     display: flex;
     align-items: center;
     justify-content: space-between;
-    border-bottom: 1px solid var(--border);
+    border-bottom: 0;
     color: var(--text);
-    font-size: 12px;
-    font-weight: 650;
-    text-transform: uppercase;
-    letter-spacing: 0.07em;
+    font-size: 13px;
+    font-weight: 700;
 }
 
 .muted {
     color: var(--text-dim);
     font-weight: 500;
-    text-transform: none;
-    letter-spacing: 0;
 }
 
 .trace-list {
     flex: 1;
     min-height: 0;
     overflow: auto;
+    padding: 0 6px 6px;
+
+    /* What `cqw` is relative to, for `.loop-tab-bar`. */
+    container-type: inline-size;
 }
 
 /*
@@ -364,16 +396,17 @@ h1 {
     background:
         linear-gradient(var(--row-fill), var(--row-fill)),
         var(--surface-alt);
+
+    /* The same again up to the edge of the list, or the row would show
+     * through there. */
+    box-shadow:
+        16px 0 0 var(--row-fill),
+        16px 0 0 var(--surface-alt);
 }
 
 .row-step-id {
     color: var(--text-dim);
-    font:
-        11px ui-monospace,
-        SFMono-Regular,
-        Menlo,
-        Consolas,
-        monospace;
+    font: 11px var(--mono);
 }
 
 .instr {
@@ -387,12 +420,7 @@ h1 {
     display: inline-block;
 
     color: var(--text);
-    font:
-        13px/1.4 ui-monospace,
-        SFMono-Regular,
-        Menlo,
-        Consolas,
-        monospace;
+    font: 13px/1.4 var(--mono);
 
     /*
      * Deeply nested blocks eat into the row's available width via
@@ -424,10 +452,28 @@ h1 {
     background: transparent;
     text-shadow: none;
     color: var(--text);
-    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-family: var(--mono);
     font-size: inherit;
     line-height: 1.4;
     white-space: nowrap;
+}
+
+[data-theme] .token.keyword {
+    color: var(--code-keyword);
+}
+
+[data-theme] .token.number {
+    color: var(--code-number);
+}
+
+[data-theme] .token.string {
+    color: var(--code-string);
+}
+
+[data-theme] .token.punctuation,
+[data-theme] .token.variable {
+    background: none;
+    color: inherit;
 }
 
 .row-meta {
@@ -439,7 +485,7 @@ h1 {
 }
 
 .details-panel {
-    padding: 34px;
+    padding: 24px;
     min-width: 0;
     /* A fallback, not the primary scroller: keeps very tall details
      * (many locals/jump targets) from growing past the fixed .layout
@@ -452,27 +498,20 @@ h1 {
     align-items: flex-start;
     justify-content: space-between;
     gap: 20px;
-    padding-bottom: 28px;
-    border-bottom: 1px solid var(--border);
+    padding-bottom: 18px;
+    border-bottom: 0;
 }
 
 .eyebrow {
     margin-bottom: 8px;
     color: var(--text-muted);
-    font-size: 11px;
-    font-weight: 650;
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
+    font-size: 13px;
+    font-weight: 400;
 }
 
 .instruction-header h2 {
     color: var(--text);
-    font:
-        600 24px/1.3 ui-monospace,
-        SFMono-Regular,
-        Menlo,
-        Consolas,
-        monospace;
+    font: 600 24px/1.3 var(--mono);
 
     /* Unlike the trace-row `.instr`, this has room to show a wast
      * command's full text (e.g. a multi-line module definition)
@@ -495,16 +534,12 @@ h1 {
 
 .instruction-id {
     flex: none;
-    padding: 6px 9px;
-    border: 1px solid var(--border-strong);
-    border-radius: 6px;
+    padding: 5px 11px;
+    border: 0;
+    border-radius: 99px;
     color: var(--text-muted);
-    font:
-        11px ui-monospace,
-        SFMono-Regular,
-        Menlo,
-        Consolas,
-        monospace;
+    font: 11px var(--mono);
+    background: var(--button);
 }
 
 .no-state-banner {
@@ -557,9 +592,10 @@ h1 {
 .state-card {
     min-height: 100px;
     padding: 12px;
-    border: 1px solid var(--border);
-    border-radius: 9px;
+    border: 0;
+    border-radius: 12px;
     background: var(--surface-card);
+    box-shadow: var(--card-shadow);
 }
 
 .full-width-card {
@@ -568,7 +604,7 @@ h1 {
 }
 
 .warnings-card {
-    border-color: var(--amber);
+    box-shadow: 0 0 0 1px var(--amber);
 }
 
 /*
@@ -584,8 +620,8 @@ h1 {
 }
 
 .jump-target-item {
-    border: 1px solid var(--border);
-    border-radius: 6px;
+    border: 1px solid transparent;
+    border-radius: 8px;
     background: var(--surface-inset);
     overflow: hidden;
 }
@@ -599,7 +635,7 @@ h1 {
     border: 0;
     background: transparent;
     color: var(--text);
-    font: 12px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font: 12px var(--mono);
     text-align: left;
     cursor: pointer;
 }
@@ -619,7 +655,7 @@ h1 {
 
 .jump-target-label {
     font-weight: 650;
-    color: var(--accent-strong);
+    color: var(--text);
 }
 
 .jump-target-meta {
@@ -627,7 +663,23 @@ h1 {
     font-size: 11px;
 }
 
+/* Opens and closes by growing its only row, which unlike `height` can be
+ * animated to the size of what's inside. */
 .jump-target-body {
+    display: grid;
+    grid-template-rows: 1fr;
+    transition:
+        grid-template-rows 0.2s ease-out,
+        visibility 0.2s;
+}
+
+.jump-target-clip {
+    min-width: 0;
+    min-height: 0;
+    overflow: hidden;
+}
+
+.jump-target-content {
     padding: 4px 10px 12px;
     border-top: 1px solid var(--border);
     display: flex;
@@ -636,7 +688,8 @@ h1 {
 }
 
 .jump-target-body.is-collapsed {
-    display: none;
+    grid-template-rows: 0fr;
+    visibility: hidden;
 }
 
 .jump-target-state {
@@ -650,36 +703,35 @@ h1 {
 .jump-target-state-label {
     margin-bottom: 8px;
     font-size: 11px;
-    text-transform: uppercase;
-    letter-spacing: 0.06em;
 }
 
 .jump-target-state-grid {
     display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 10px;
 }
 
-@media (max-width: 1100px) {
+@media (max-width: 600px) {
     .jump-target-state-grid {
-        grid-template-columns: repeat(2, minmax(0, 1fr));
+        grid-template-columns: minmax(0, 1fr);
     }
 }
 
 .jump-target-state-title {
     margin-bottom: 6px;
     color: var(--text-muted);
-    font-size: 10px;
+    font-size: 11px;
     font-weight: 650;
-    text-transform: uppercase;
-    letter-spacing: 0.06em;
 }
 
 .jump-target-state-section .values {
     gap: 5px;
 }
 
+/* The box around these has the values' usual background. */
 .jump-target-state-section .value {
+    border-color: var(--border);
+    background: var(--surface-card);
     padding: 5px 7px;
     font-size: 11px;
 }
@@ -687,12 +739,10 @@ h1 {
 .state-card h3 {
     display: flex;
     justify-content: space-between;
-    margin-bottom: 16px;
-    color: var(--text-muted);
-    font-size: 12px;
-    font-weight: 650;
-    text-transform: uppercase;
-    letter-spacing: 0.06em;
+    margin-bottom: 12px;
+    color: var(--text);
+    font-size: 13px;
+    font-weight: 700;
 }
 
 .state-card h3 span {
@@ -707,17 +757,19 @@ h1 {
  * other card's title, not like a de-emphasized count.
  */
 .state-card h3 .card-title {
-    color: var(--text-muted);
-    font-weight: 650;
+    color: var(--text);
+    font-weight: 700;
 }
 
 .badge {
     padding: 2px 7px;
-    border-radius: 4px;
-    font-size: 10px;
+    border-radius: 99px;
+    font-size: 11px;
     font-weight: 650;
+}
+
+.badge::first-letter {
     text-transform: uppercase;
-    letter-spacing: 0.04em;
 }
 
 .badge:empty {
@@ -752,23 +804,19 @@ h1 {
 }
 
 .values {
+    position: relative;
     display: flex;
     flex-direction: column;
     gap: 4px;
 }
 
 .value {
+    border-radius: 8px;
     padding: 8px 10px;
-    border: 1px solid var(--border);
-    border-radius: 6px;
+    border: 1px solid transparent;
     background: var(--surface-inset);
     color: var(--text);
-    font:
-        12px ui-monospace,
-        SFMono-Regular,
-        Menlo,
-        Consolas,
-        monospace;
+    font: 12px var(--mono);
     overflow-wrap: anywhere;
 }
 
@@ -784,53 +832,60 @@ h1 {
     content: ": ";
 }
 
+/* Square on the side with a bar, to keep the bar itself a rectangle. */
+.value.type-i32,
+.value.type-i64,
+.value.type-f32,
+.value.type-f64,
+.value.type-v128,
+.value.warning-value,
+.value.test-result-pass,
+.value.test-result-fail {
+    border-radius: 0 8px 8px 0;
+}
+
 .value.type-i32 {
-    border-left: 7px solid var(--type-i32);
+    border-left: 4px solid var(--type-i32);
 }
 .value.type-i64 {
-    border-left: 7px solid var(--type-i64);
+    border-left: 4px solid var(--type-i64);
 }
 .value.type-f32 {
-    border-left: 7px solid var(--type-f32);
+    border-left: 4px solid var(--type-f32);
 }
 .value.type-f64 {
-    border-left: 7px solid var(--type-f64);
+    border-left: 4px solid var(--type-f64);
 }
 .value.type-v128 {
-    border-left: 7px solid var(--type-v128);
+    border-left: 4px solid var(--type-v128);
 }
 
 .value.warning-value {
-    border-left: 7px solid var(--amber);
+    border-left: 4px solid var(--amber);
     background: var(--amber-wash);
     color: var(--text);
 }
 
 .value.test-result-pass {
-    border-left: 7px solid var(--green);
+    border-left: 4px solid var(--green);
     background: var(--green-wash);
     color: var(--text);
 }
 
 .value.test-result-fail {
-    border-left: 7px solid var(--error-text);
+    border-left: 4px solid var(--error-text);
     background: var(--error-bg);
     color: var(--text);
 }
 
 .context-value {
+    border-radius: 8px;
     margin: 0;
     padding: 8px 10px;
-    border: 1px solid var(--border);
-    border-radius: 6px;
+    border: 1px solid transparent;
     background: var(--surface-inset);
     color: var(--text-muted);
-    font:
-        12px ui-monospace,
-        SFMono-Regular,
-        Menlo,
-        Consolas,
-        monospace;
+    font: 12px var(--mono);
     white-space: pre-wrap;
     overflow-wrap: anywhere;
 }
@@ -898,7 +953,6 @@ h1 {
         height: auto;
         min-height: 100%;
         display: block;
-        padding: 15px;
     }
 
     .layout {
@@ -919,7 +973,6 @@ h1 {
 
     .details-panel {
         overflow-y: visible;
-        padding: 22px;
     }
 }
 
@@ -935,13 +988,18 @@ h1 {
     padding: 8px 10px;
 
     border: 0;
-    border-bottom: 1px solid var(--divider);
+    border-bottom: 0;
 
     --row-fill: transparent;
     background: var(--row-fill);
     color: inherit;
     text-align: left;
     cursor: pointer;
+    font-family: inherit;
+    overflow: clip;
+    transition:
+        --row-fill 0.15s,
+        box-shadow 0.15s;
 }
 
 /*
@@ -957,30 +1015,46 @@ h1 {
     border-left: 1px solid var(--guide);
 }
 
+/* Wider than the line itself, so that it's easy to hit. */
+.block-guide {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: -8px;
+    width: 12px;
+    cursor: pointer;
+}
+
+.block-guide::before {
+    content: "";
+    position: absolute;
+    inset: 0 3px 0 6px;
+    background: var(--text-dim);
+    opacity: 0;
+    transition: opacity 0.15s;
+}
+
+.block-guide:hover::before {
+    opacity: 1;
+}
+
 .block-children.is-collapsed {
     display: none;
+}
+
+/* A block being closed (see `animateBlock`): out of the way of the rows
+ * below, which are already in their new place. */
+.block-children.is-leaving {
+    position: absolute;
 }
 
 .trace-row:hover {
     --row-fill: var(--surface-hover);
 }
 
-.trace-row.active {
-    --row-fill: var(--surface-active);
-    box-shadow: inset 3px 0 0 var(--accent);
-}
-
 /*
  * Make the block structure visually obvious.
  */
-
-.trace-row.kind-block_start {
-    --row-fill: var(--accent-wash);
-}
-
-.trace-row.kind-block_end {
-    --row-fill: var(--accent-wash-strong);
-}
 
 .trace-row.kind-block_start .instr {
     font-weight: 650;
@@ -1004,6 +1078,12 @@ h1 {
 
 .trace-row.kind-widen {
     --row-fill: var(--amber-wash);
+}
+
+/* The selected row, over any tint of its own. */
+.trace-row.active {
+    --row-fill: var(--surface-active);
+    box-shadow: inset 4px 0 0 var(--accent);
 }
 
 .row-badge {
@@ -1030,7 +1110,7 @@ h1 {
     width: 18px;
     height: 18px;
     border-radius: 5px;
-    color: var(--accent);
+    color: var(--text-muted);
     cursor: pointer;
     transition:
         background-color 0.15s,
@@ -1038,8 +1118,8 @@ h1 {
 }
 
 .block-start-icon:hover {
-    background: var(--accent-soft);
-    color: var(--accent-strong);
+    background: var(--button-hover);
+    color: var(--text);
 }
 
 .block-start-icon:focus-visible {
@@ -1097,6 +1177,7 @@ h1 {
 .empty-value {
     color: var(--text-dim);
     border-style: dashed;
+    border-color: var(--border);
 }
 
 /*
@@ -1109,26 +1190,31 @@ h1 {
     border-style: dotted;
     font-style: italic;
 }
-.value {
+.value,
+.context-entry,
+.term-name,
+.evolution-table td {
     transition:
-        background-color 0.2s,
-        border-color 0.2s,
-        box-shadow 0.2s;
+        background-color 0.15s,
+        color 0.15s,
+        outline-color 0.15s;
 }
 
-.value.changed,
-.context-entry.changed {
+/* What the step changed. Hidden while pointing at a term, whose own
+ * highlights take over (see `highlightTerm`). */
+:where(#details:not(.is-tracing)) .value.changed,
+:where(#details:not(.is-tracing)) .context-entry.changed {
     outline: 1px solid var(--amber);
     background: var(--amber-wash);
 }
 
-.value.added,
-.context-entry.added {
+:where(#details:not(.is-tracing)) .value.added,
+:where(#details:not(.is-tracing)) .context-entry.added {
     outline: 1px solid var(--green);
     background: var(--green-wash);
 }
 
-.empty-value.changed {
+:where(#details:not(.is-tracing)) .empty-value.changed {
     border-color: var(--amber);
     color: var(--amber);
 }
@@ -1142,15 +1228,13 @@ h1 {
 .loop-toggle {
     cursor: pointer;
     flex: none;
-    border: 1px solid var(--border);
-    background: var(--surface-alt);
-    color: var(--text-muted);
-    border-radius: 6px;
+    border: 1px solid transparent;
+    background: var(--button);
+    color: var(--text);
+    border-radius: 99px;
     padding: 2px 8px;
-    font-size: 10px;
+    font-size: 11px;
     font-weight: 650;
-    text-transform: uppercase;
-    letter-spacing: 0.06em;
     transition:
         background 0.15s,
         border-color 0.15s,
@@ -1158,8 +1242,8 @@ h1 {
 }
 
 .loop-toggle:hover {
-    background: var(--surface-hover);
-    border-color: var(--border-hover);
+    background: var(--button-hover);
+    border-color: transparent;
     color: var(--text);
 }
 
@@ -1169,56 +1253,66 @@ h1 {
 }
 
 .loop-toggle.is-active {
-    background: var(--accent-soft);
-    border-color: var(--accent);
-    color: var(--accent-strong);
+    background: var(--button-checked);
 }
 
 .loop-tab-group {
     display: flex;
     flex-direction: column;
-    border-bottom: 1px solid var(--divider);
+    border-bottom: 0;
 }
 
 .loop-tab-group-header {
     padding: 8px 10px 6px;
     font-size: 11px;
     font-weight: 650;
-    text-transform: uppercase;
-    letter-spacing: 0.07em;
     color: var(--text-muted);
 }
 
+/* One track with the open iteration raised on it, as GNOME's toggle groups. */
 .loop-tab-bar {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 6px;
-    padding: 0 10px 8px;
-    border-bottom: 1px solid var(--divider);
+    /* As many equal columns as fit, on several lines if needed. */
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(92px, 1fr));
+    gap: 3px;
+    margin: 0 10px 8px;
+    padding: 3px;
+    border-radius: 9px;
+    background: var(--button);
+    isolation: isolate;
 
-    /* Wrap many tabs onto several lines, instead of letting them widen
-     * the whole (max-content sized) `.trace-tree`. */
-    width: 0;
-    min-width: 100%;
+    /* As wide as the visible part of the list (100cqw) leaves after the
+     * indentation of `.block-children` and the margins, rather than as the
+     * longest row, which can be scrolled out of view. At least one tab wide,
+     * and no wider than its tabs need. */
+    box-sizing: border-box;
+    width: clamp(
+        98px,
+        100cqw - var(--depth) * 24px - 20px,
+        var(--tabs) * 120px
+    );
+
+    /* Stays in view when the list is scrolled sideways. */
+    position: sticky;
+    left: 10px;
 }
 
 .loop-tab {
-    cursor: pointer;
-    border: 1px solid var(--border);
-    background: var(--surface-alt);
+    padding: 5px 4px;
+    white-space: nowrap;
+    border: 0;
+    border-radius: 6px;
+    background: transparent;
     color: var(--text);
-    border-radius: 8px;
-    padding: 6px 12px;
-    font-size: 12px;
-    font-weight: 550;
-    transition:
-        background 0.15s,
-        border-color 0.15s;
+    font-family: inherit;
+    text-align: center;
+    cursor: pointer;
+    transition: background 0.15s;
+    position: relative;
 }
 
-.loop-tab:hover {
+.loop-tab:not(.active):hover {
     background: var(--surface-hover);
-    border-color: var(--border-hover);
 }
 
 .loop-tab:focus-visible {
@@ -1226,26 +1320,45 @@ h1 {
     outline-offset: 1px;
 }
 
-.loop-tab.active {
-    background: var(--accent-soft);
-    border-color: var(--accent);
-    color: var(--accent-strong);
+/* Apart from the tab's text, so that it can slide between tabs by itself
+ * (see `animateList`). */
+.loop-tab.active::before {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    border-radius: inherit;
+    background: var(--active-toggle);
+    box-shadow:
+        0 1px 3px 1px rgb(0 0 6 / 7%),
+        0 2px 6px 2px rgb(0 0 6 / 3%);
 }
 
-.loop-tab {
-    display: flex;
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 2px;
-    text-align: left;
-    padding: 6px 10px;
+/* Keeps rows that slide in or out within the loop (see `turnPage`). Not
+ * `hidden`, which would stop `.row-end` from sticking to the list's edge. */
+.loop-tab-rows {
+    position: relative;
+}
+
+.loop-tab-rows.is-turning {
+    overflow: clip;
+}
+
+.loop-tab-page.is-leaving {
+    position: absolute;
+    inset: 0;
+}
+
+.loop-tab-page.is-leaving > .trace-row {
+    position: absolute;
 }
 
 .loop-tab-label {
     font-size: 11px;
     font-weight: 650;
-    text-transform: uppercase;
-    letter-spacing: 0.06em;
 }
 
 /* ----------------------------------------------------------------------
@@ -1256,7 +1369,7 @@ h1 {
     position: relative;
     overflow-x: auto;
     border: 1px solid var(--border);
-    border-radius: 6px;
+    border-radius: 8px;
 }
 
 .evolution-table {
@@ -1264,12 +1377,7 @@ h1 {
     /* Not "collapse": borders would scroll away from the sticky column. */
     border-collapse: separate;
     border-spacing: 0;
-    font:
-        12px/1.4 ui-monospace,
-        SFMono-Regular,
-        Menlo,
-        Consolas,
-        monospace;
+    font: 12px/1.4 var(--mono);
 }
 
 .evolution-table th,
@@ -1314,7 +1422,7 @@ h1 {
     padding: 0;
     border: 0;
     background: transparent;
-    color: var(--accent-strong);
+    color: var(--text);
     font: inherit;
     font-weight: 650;
     cursor: pointer;
@@ -1334,19 +1442,17 @@ h1 {
     margin-left: 8px;
 }
 
-/* A change gets a thin mark; in the selected iteration, a full highlight. */
-.evolution-table .is-changed {
+/* A change gets a thin mark; in the selected iteration, a tint too. */
+:where(#details:not(.is-tracing)) .evolution-table .is-changed {
     box-shadow: inset 2px 0 0 var(--amber);
 }
 
-.evolution-table .is-current {
+:where(#details:not(.is-tracing)) .evolution-table .is-current {
     background: var(--accent-soft);
 }
 
-.evolution-table .is-current.is-changed {
+:where(#details:not(.is-tracing)) .evolution-table .is-current.is-changed {
     background: var(--amber-wash);
-    box-shadow: inset 0 0 0 2px var(--amber);
-    font-weight: 650;
 }
 
 .evolution-table .is-same {
@@ -1367,6 +1473,7 @@ h1 {
     font-size: 12px;
     text-decoration: underline;
     cursor: pointer;
+    font-family: inherit;
 }
 
 .evolution-toggle:hover {
@@ -1380,11 +1487,11 @@ h1 {
 /* The name of the Codex term behind a value, as the context lists it. */
 .term-name {
     display: inline-block;
-    padding: 1px 6px;
-    border: 1px solid var(--accent);
-    border-radius: 4px;
-    background: var(--accent-soft);
-    color: var(--accent-strong);
+    padding: 1px 8px;
+    border: 1px solid transparent;
+    border-radius: 99px;
+    background: var(--button);
+    color: var(--text);
     font-family: inherit;
     font-size: 12px;
     font-weight: 700;
@@ -1409,19 +1516,6 @@ button.term-name:focus-visible {
     margin-left: 8px;
 }
 
-.context-id {
-    display: block;
-    margin-bottom: 6px;
-    padding: 2px 6px 6px;
-    border-bottom: 1px solid var(--border);
-    color: var(--text-muted);
-}
-
-.context-id strong {
-    color: var(--text);
-    font-size: 14px;
-}
-
 .context-empty {
     display: block;
     padding: 2px 6px;
@@ -1429,13 +1523,13 @@ button.term-name:focus-visible {
 }
 
 .context-entry {
+    border-radius: 6px;
     display: flex;
     flex-wrap: wrap;
     align-items: baseline;
     gap: 10px;
     margin-bottom: 3px;
     padding: 4px 6px;
-    border-radius: 4px;
 }
 
 .context-entry > .term-name {
@@ -1450,70 +1544,82 @@ button.term-name:focus-visible {
 }
 
 .value.is-linked,
-.context-entry.is-linked {
+.context-entry.is-linked,
+.evolution-table .is-linked {
     outline: 2px solid var(--accent);
     background: var(--accent-soft);
+}
+
+/* Inside the cell: around it, the table's edge would cut it off. */
+.evolution-table td {
+    outline-offset: -2px;
 }
 
 .context-entry-definition {
     color: var(--text-muted);
 }
 
+.is-linked > .term-name,
 .term-name.is-linked {
     background: var(--accent);
-    color: var(--surface);
+    color: var(--on-accent);
 }
 
 /* Terms the highlighted one was computed from. */
 .value.is-dependency,
-.context-entry.is-dependency {
+.context-entry.is-dependency,
+.evolution-table .is-dependency {
     outline: 1px dashed var(--dependency);
     background: var(--dependency-wash);
 }
 
 /* Terms that were computed from the highlighted one. */
 .value.is-user,
-.context-entry.is-user {
+.context-entry.is-user,
+.evolution-table .is-user {
     outline: 1px dotted var(--user);
     background: var(--user-wash);
 }
 
 .is-dependency > .term-name,
 .term-name.is-dependency {
-    border-color: var(--dependency);
     background: var(--dependency-wash);
     color: var(--dependency);
 }
 
 .is-user > .term-name,
 .term-name.is-user {
-    border-color: var(--user);
     background: var(--user-wash);
     color: var(--user);
 }
 
 .context-legend {
-    float: right;
     display: flex;
     gap: 8px;
     font-size: 11px;
 }
 
 .context-legend span {
-    padding: 1px 6px;
     border-radius: 4px;
+    padding: 1px 6px;
 }
 
-.legend-dependency {
+.context-legend .legend-dependency {
     border: 1px dashed var(--dependency);
     background: var(--dependency-wash);
     color: var(--dependency);
 }
 
-.legend-user {
+.context-legend .legend-user {
     border: 1px dotted var(--user);
     background: var(--user-wash);
     color: var(--user);
+}
+
+.context-legend .legend-changed {
+    border: 1px solid var(--amber);
+    background: var(--amber-wash);
+    color: var(--amber);
 }
 
 /* The instructions behind a highlighted term. Only a bar on the left edge:
@@ -1522,10 +1628,118 @@ button.term-name:focus-visible {
     box-shadow: inset 5px 0 0 var(--user);
 }
 
+.trace-row.marks-changed {
+    box-shadow: inset 5px 0 0 var(--amber);
+}
+
+/* One that both uses and changes it has a bar for each. */
+.trace-row.marks-user.marks-changed {
+    box-shadow:
+        inset 5px 0 0 var(--user),
+        inset 10px 0 0 var(--amber);
+}
+
 .trace-row.marks-dependency {
     box-shadow: inset 5px 0 0 var(--dependency);
 }
 
 .trace-row.marks-origin {
     box-shadow: inset 5px 0 0 var(--accent);
+}
+
+/* ----------------------------------------------------------------------
+ * Motion (see js/motion.js for what needs measuring)
+ * ---------------------------------------------------------------------- */
+
+@keyframes appear {
+    from {
+        opacity: 0;
+        transform: translateY(6px);
+    }
+}
+
+@keyframes pulse {
+    from {
+        box-shadow: 0 0 0 5px var(--amber-wash);
+    }
+}
+
+/* Runs whenever a hidden card is shown again. */
+.state-card,
+.no-state-banner {
+    animation: appear 0.2s ease-out;
+}
+
+/* These are new elements on every step, so only what the step did moves. */
+.value.added,
+.context-entry.added {
+    animation: appear 0.25s ease-out;
+}
+
+/* The stack's own values are moved by `moveStack` instead, in and out over
+ * the edge of the list. The margin leaves room for their outlines. */
+#stack {
+    clip-path: inset(-5px);
+}
+
+#stack .value.added {
+    animation: none;
+}
+
+/* Put back until it has left (see `putBack`). */
+.value.is-leaving {
+    position: absolute;
+    left: 0;
+    right: 0;
+}
+
+/* The copy on its way to or from the stack (see `fly`). */
+.value.is-flying {
+    position: fixed;
+    z-index: 10;
+    top: 0;
+    left: 0;
+    box-shadow: 0 2px 8px 2px rgb(0 0 6 / 15%);
+    pointer-events: none;
+    animation: none;
+    transition: none;
+}
+
+.value.changed,
+.context-entry.changed {
+    animation: pulse 0.4s ease-out;
+}
+
+.evolution-table thead th.active {
+    animation: highlight 0.2s ease-out;
+}
+
+@keyframes highlight {
+    from {
+        background-color: transparent;
+    }
+}
+
+::view-transition-old(root),
+::view-transition-new(root) {
+    animation-duration: 0.25s;
+}
+
+/* An arrow key held down goes through steps too fast for any of this. Not
+ * `animation: none`, which would replay them all when the key is released. */
+.is-rapid *,
+.is-rapid *::before {
+    animation-duration: 0s !important;
+    transition: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after,
+    ::view-transition-old(root),
+    ::view-transition-new(root) {
+        animation: none !important;
+        transition: none !important;
+    }
 }
