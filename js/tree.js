@@ -341,13 +341,3 @@ function findPreviousBlock(index) {
 
   return index;
 }
-
-function findNextBlock(index) {
-  for (let i = index + 1; i < trace.length; i++) {
-    if (trace[i].kind === "block_start") {
-      return i;
-    }
-  }
-
-  return index;
-}

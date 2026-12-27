@@ -276,33 +276,40 @@ document.addEventListener("keydown", (event) => {
     return;
   }
 
+  // Leave the browser its own shortcuts, like Ctrl+P.
+  if (event.ctrlKey || event.metaKey || event.altKey) {
+    return;
+  }
+
   setRapid(event.repeat);
 
   let nextIndex = selected;
 
   switch (event.key) {
     /*
-     * Previous / next execution trace entry.
+     * Previous / next row in the list, whatever is hidden in between.
      */
     case "ArrowUp":
-      nextIndex = Math.max(0, selected - 1);
+      nextIndex = findVisibleStep(selected, -1);
       break;
 
     case "ArrowDown":
-      nextIndex = Math.min(trace.length - 1, selected + 1);
+      nextIndex = findVisibleStep(selected, 1);
       break;
 
     /*
-     * Previous / next block.
-     *
-     * A block is identified by its `block_start` entry.
+     * The start of the previous block, wherever it is.
      */
-    case "ArrowLeft":
+    case "p":
       nextIndex = findPreviousBlock(selected);
       break;
 
-    case "ArrowRight":
-      nextIndex = findNextBlock(selected);
+    /*
+     * Next / previous iteration of the loop around the selected step.
+     */
+    case "i":
+    case "u":
+      nextIndex = findIteration(selected, event.key === "i" ? 1 : -1);
       break;
 
     /*
@@ -310,13 +317,14 @@ document.addEventListener("keydown", (event) => {
      * its block-start icon).
      */
     case "Enter":
-      // Focused iteration tabs and details buttons handle their own Enter.
-      if (target.closest?.(".loop-tab, .details-panel button")) return;
+    case " ":
+      // Any other focused button, like an iteration's tab, handles its own.
+      if (target.closest?.("button:not(.trace-row)")) return;
 
-      if (trace[selected].kind === "block_start") {
-        event.preventDefault();
-        toggleBlock(selected);
-      }
+      // A focused row would be clicked, but it's the last one that was
+      // clicked already, which isn't always the selected one.
+      event.preventDefault();
+      if (trace[selected].kind === "block_start") toggleBlock(selected);
       return;
 
     default:
@@ -364,5 +372,11 @@ if (embeddedTrace) {
   }
 }
 
-document.addEventListener("keyup", () => setRapid(false));
+document.addEventListener("keyup", (event) => {
+  setRapid(false);
+  // Some browsers only click a focused button when Space is released.
+  if (event.key === " " && event.target.closest?.(".trace-row")) {
+    event.preventDefault();
+  }
+});
 window.addEventListener("blur", () => setRapid(false));

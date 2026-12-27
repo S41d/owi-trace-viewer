@@ -579,6 +579,50 @@ function findRow(index) {
 }
 
 /*
+ * The first step of the next iteration of the innermost loop around `index`,
+ * or of the previous one if `direction` is -1. `index` itself if there's no
+ * such iteration, or no loop.
+ */
+function findIteration(index, direction) {
+  // A loop's own start and end rows count as in it.
+  const own = trace[index].kind === "block_start" ? index : blockEndStart[index];
+  const loop = [...(blockAncestors[index] ?? []), own].findLast(
+    (block) => blockWidens[block],
+  );
+  if (loop === undefined) return index;
+
+  const end = blockStartEnd[loop] ?? trace.length;
+  const starts = [
+    loop + 1,
+    ...blockWidens[loop]
+      .filter((widen) => trace[widen].converged !== true && widen + 1 < end)
+      .map((widen) => widen + 1),
+  ];
+
+  // On those two rows, the current iteration is the one whose tab is open.
+  // Without tabs, they're before the first one and after the last.
+  let current = starts.findLastIndex((start) => start <= index);
+  if (loop === own) {
+    if (tabModeBlocks.has(loop)) current = activeLoopTabs.get(loop) ?? 0;
+    else if (index !== loop) current = starts.length;
+  }
+
+  return starts[current + direction] ?? index;
+}
+
+/*
+ * The step whose row comes after the one at `index` in the list, or before it
+ * if `direction` is -1. Skips what has no row: the contents of closed blocks,
+ * and the iterations whose tab isn't open. `index` itself if there's none.
+ */
+function findVisibleStep(index, direction) {
+  for (let i = index + direction; i >= 0 && i < trace.length; i += direction) {
+    if (rowsByIndex.has(i)) return i;
+  }
+  return index;
+}
+
+/*
  * Marks the trace rows behind a highlighted term: the step that computed it,
  * the steps that computed its operands, and the instructions that use it.
  * Only direct links, so that a long chain doesn't light up the whole list.
