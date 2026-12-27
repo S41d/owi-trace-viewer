@@ -1616,14 +1616,12 @@ p {
     white-space: nowrap;
 }
 
-.value-table thead th.active {
-    background: var(--accent-soft);
-    box-shadow: inset 0 2px 0 var(--accent);
-}
-
 .value-table th button {
-    padding: 0;
+    /* Room for the background, with the text still in line with the values. */
+    margin: -4px -8px;
+    padding: 4px 8px;
     border: 0;
+    border-radius: 6px;
     background: transparent;
     color: var(--text);
     font: inherit;
@@ -1631,8 +1629,17 @@ p {
     cursor: pointer;
 }
 
-.value-table th button:hover {
-    text-decoration: underline;
+.value-table th:not(.active) button:hover {
+    background: var(--surface-hover);
+}
+
+/* Raised like the loop's open tab in the trace list, which is the same
+ * iteration. */
+.value-table th.active button {
+    background: var(--active-toggle);
+    box-shadow:
+        0 1px 3px 1px rgb(0 0 6 / 7%),
+        0 2px 6px 2px rgb(0 0 6 / 3%);
 }
 
 .value-table th button:focus-visible,
@@ -1645,22 +1652,22 @@ p {
     margin-left: 8px;
 }
 
+.value-table th button + .badge {
+    margin-left: 16px;
+}
+
 .badge-unreachable {
     color: var(--text-muted);
     background: var(--button);
 }
 
-/* A change gets a thin mark; in the selected iteration, a tint too. */
+/* A change gets a thin mark, in the selected iteration as well. */
 :where(#details:not(.is-tracing)) .value-table .is-changed {
     box-shadow: inset 2px 0 0 var(--amber);
 }
 
 :where(#details:not(.is-tracing)) .value-table .is-current {
-    background: var(--accent-soft);
-}
-
-:where(#details:not(.is-tracing)) .value-table .is-current.is-changed {
-    background: var(--amber-wash);
+    background: var(--surface-hover);
 }
 
 .value-table .is-same:not(.is-current) {
@@ -2044,7 +2051,8 @@ button.term-name:focus-visible {
     animation: pulse 0.4s ease-out;
 }
 
-.value-table thead th.active {
+/* The open iteration's name. */
+.value-table th.active button {
     animation: highlight 0.2s ease-out;
 }
 

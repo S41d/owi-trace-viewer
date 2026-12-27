@@ -86,8 +86,8 @@ function ValueRow({ label, values, isDifferent, columns, isSequence, showSame })
     { hidden: () => !isDifferent && !showSame.val },
     th({ scope: "row" }, label),
     values.map((value, column) => {
-      // Most cells here are changes, so they're only marked lightly, except
-      // in the current column (see style.css).
+      // Most cells here are changes, so they're only marked lightly (see
+      // style.css).
       const isSame = isSequence
         ? column > 0 && value?.text === values[column - 1]?.text
         : !isDifferent;
