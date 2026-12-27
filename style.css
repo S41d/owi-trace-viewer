@@ -2022,6 +2022,11 @@ button.term-name:focus-visible {
     right: 0;
 }
 
+/* A piece of a value's text that moves on its own (see `splitText`). */
+.text-part {
+    display: inline-block;
+}
+
 /* The copy on its way to or from the stack (see `fly`). */
 .value.is-flying {
     position: fixed;

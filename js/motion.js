@@ -443,10 +443,17 @@ function moveStack(
  * was in its list, on top of the current ones, until it has left.
  */
 function putBack(element, top, list) {
+  // It may not be done with what the previous step did to it.
+  element.getAnimations({ subtree: true }).forEach((animation) => {
+    if (animation instanceof CSSAnimation || animation instanceof CSSTransition) return;
+    animation.cancel();
+  });
   element.classList.remove("added", "changed");
   element.classList.add("is-leaving");
   element.inert = true;
   element.style.top = `${top}px`;
+  // It can still have the one from when it was a result (see `mergeValues`).
+  element.style.zIndex = "";
   list.append(element);
 }
 
@@ -565,16 +572,31 @@ function fly(element, from, to) {
  */
 function land(element, { isNew }) {
   if (isNew) element.animate([{ opacity: 0 }, { opacity: 0 }], FLIGHT);
+  highlightAfter(element, FLIGHT.duration);
+}
 
+/*
+ * Keeps a value's highlight for when it's in place, after `delay`, and then
+ * brings it in gradually.
+ */
+function highlightAfter(element, delay) {
   element.style.animation = "none";
   element.animate(
     [
       { background: "var(--surface-inset)", outlineColor: "transparent" },
       {},
     ],
-    { duration: 200, delay: FLIGHT.duration, fill: "backwards" },
+    { duration: 200, delay, fill: "backwards" },
   );
 }
+
+/*
+ * How operands become their result: they move together (`MERGE`), and while
+ * the last of that slows down, the result starts to show (`DISSOLVE`).
+ */
+const MERGE = { duration: 220, easing: "ease-in-out" };
+
+const DISSOLVE = { duration: 140, delay: 170 };
 
 /*
  * Moves the operands of an instruction like `i32.add` together into its
@@ -597,57 +619,204 @@ function mergeValues({ index, event, isForward }, before, after) {
 
   const operands = full.slice(-operandCount);
   const result = merged.at(-1);
-  const together = ({ top }) => `translateY(${result.top - top}px)`;
+  // The operand that's already where the result goes, on top of the others.
+  const topOperand = operands.at(-1);
 
+  // The others are cut off where they'd stick out from under what covers them.
+  const covered = Math.min(result.rect.height, topOperand.rect.height);
+  const moves = (operand) => {
+    const { top, rect } = operand;
+    const hidden = operand === topOperand ? 0 : Math.max(0, rect.height - covered);
+    return [
+      { transform: "none", clipPath: "inset(0)" },
+      {
+        transform: `translateY(${result.top - top}px)`,
+        clipPath: `inset(0 0 ${hidden}px)`,
+      },
+    ];
+  };
+
+  // The boxes are opaque and look the same without their highlights. So with
+  // the new value on top of the old one, only the text seems to change, and
+  // the place never looks empty.
   if (isForward) {
-    // The result's box comes in over the operands', which stay until it's
-    // solid, for the place never to look empty. Their texts do take turns,
-    // or they would show through each other.
     operands.forEach((operand) => {
       putBack(operand.element, operand.top, $("stack"));
-      operand.element.animate(
-        [
-          { transform: "none" },
-          { transform: together(operand), offset: 0.6 },
-          { transform: together(operand), opacity: 1, offset: 0.7 },
-          { transform: together(operand), opacity: 0 },
-        ],
-        { ...FLIGHT, fill: "forwards" },
-      ).onfinish = () => operand.element.remove();
-      fadeText(operand.element, [1, 1, 0, 0], [0, 0.5, 0.65, 1]);
+      operand.element.animate(moves(operand), { ...MERGE, fill: "forwards" });
     });
+
+    // Over the operands, which were added after it.
     result.element.style.zIndex = 1;
-    result.element.animate(
-      { opacity: [0, 0, 1, 1], offset: [0, 0.55, 0.7, 1] },
-      FLIGHT,
+    highlightAfter(result.element, DISSOLVE.delay + DISSOLVE.duration);
+    turnInto(topOperand.element, result.element, DISSOLVE, () =>
+      operands.forEach(({ element }) => element.remove()),
     );
-    fadeText(result.element, [0, 0, 1, 1], [0, 0.65, 0.85, 1]);
-    // Its highlight, once it's there.
-    result.element.style.animationDelay = `${FLIGHT.duration * 0.7}ms`;
   } else {
+    // The same backwards.
     putBack(result.element, result.top, $("stack"));
-    result.element.animate([{ opacity: 1 }, { opacity: 0, offset: 0.3 }, { opacity: 0 }], {
-      ...FLIGHT,
-      fill: "forwards",
-    }).onfinish = () => result.element.remove();
+    result.element.style.zIndex = 1;
+    const delay = DISSOLVE.delay + DISSOLVE.duration - MERGE.duration;
     operands.forEach((operand) => {
-      operand.element.animate(
-        [{ transform: together(operand) }, { transform: "none" }],
-        FLIGHT,
-      );
+      operand.element.animate(moves(operand).reverse(), {
+        ...MERGE,
+        delay,
+        fill: "backwards",
+      });
+      highlightAfter(operand.element, delay + MERGE.duration);
     });
+    topOperand.element.style.zIndex = 2;
+    turnInto(result.element, topOperand.element, { ...DISSOLVE, delay: 0 }, () =>
+      result.element.remove(),
+    );
   }
 
   return true;
 }
 
 /*
- * Changes how much of a value's text shows, but not of its box.
+ * Changes the value `from` into `to`, which is in the same place on top of it.
+ * What their texts have in common stays, or slides to its new place, and the
+ * rest fades. All of it does if one of the texts is on several lines, as its
+ * parts could wrap differently. `whenDone` has to remove `from`.
  */
-function fadeText(element, opacity, offset) {
-  [...element.children].forEach((child) => {
-    child.animate({ opacity, offset }, { ...FLIGHT, fill: "forwards" });
+function turnInto(from, to, timing, whenDone) {
+  const options = { ...timing, easing: "ease-in-out", fill: "both" };
+  const [oldText, newText] = [from, to].map((value) =>
+    value.querySelector(".value-text"),
+  );
+  const isOneLine = (text) => text.getClientRects().length === 1;
+
+  // One of them can be taller, with its name on a line of its own.
+  from.animate(
+    [from, to].map(({ offsetHeight }) => ({
+      boxSizing: "border-box",
+      height: `${offsetHeight}px`,
+    })),
+    options,
+  );
+
+  if (![oldText, newText].every(isOneLine)) {
+    to.animate([{ opacity: 0 }, { opacity: 1 }], {
+      ...options,
+      fill: "backwards",
+    }).onfinish = whenDone;
+    return;
+  }
+
+  const oldParts = splitText(oldText);
+  const newParts = splitText(newText);
+  const pairs = commonParts(oldParts, newParts);
+  const [oldName, newName] = [from, to].map((value) =>
+    value.querySelector(".term-name"),
+  );
+  const areNamed = Boolean(oldName && newName);
+
+  // Measure everything before animating anything.
+  const distance = (a, b) => {
+    const [start, end] = [a, b].map((part) => part.getBoundingClientRect());
+    return `translate(${end.x - start.x}px, ${end.y - start.y}px)`;
+  };
+  const slides = [...pairs].map(([newPart, oldPart]) => ({
+    newPart,
+    oldPart,
+    transform: distance(newPart, oldPart),
+  }));
+  const nameSlides = areNamed && [distance(oldName, newName), distance(newName, oldName)];
+
+  // Only the new one of the two shows, from the start.
+  slides.forEach(({ newPart, oldPart, transform }) => {
+    oldPart.style.opacity = 0;
+    newPart.animate([{ transform }, { transform: "none" }], options);
   });
+
+  const kept = new Set(pairs.values());
+  oldParts
+    .filter((part) => !kept.has(part))
+    .forEach((part) => part.animate([{ opacity: 1 }, { opacity: 0 }], options));
+  newParts
+    .filter((part) => !pairs.has(part))
+    .forEach((part) => part.animate([{ opacity: 0 }, { opacity: 1 }], options));
+
+  // Names move along with the text, changing on the way.
+  oldName?.animate(
+    [
+      { opacity: 1, transform: "none" },
+      { opacity: 0, transform: areNamed ? nameSlides[0] : "none" },
+    ],
+    options,
+  );
+  newName?.animate(
+    [
+      { opacity: 0, transform: areNamed ? nameSlides[1] : "none" },
+      { opacity: 1, transform: "none" },
+    ],
+    options,
+  );
+
+  // The old value's box shows through until then. This comes after (and so
+  // wins over) the background that `highlightAfter` sets.
+  to.animate(
+    [
+      { background: "transparent", borderLeftColor: "transparent" },
+      { background: "transparent" },
+    ],
+    { ...options, fill: "backwards" },
+  ).onfinish = () => {
+    // Unless another step has taken it apart again.
+    if (newParts[0]?.parentElement === newText) {
+      newText.textContent = newText.textContent;
+    }
+    whenDone();
+  };
+}
+
+/*
+ * Puts the numbers, words and symbols of a text in elements of their own,
+ * which can be moved, and returns those.
+ */
+function splitText(element) {
+  const parts = [];
+  const nodes = element.textContent
+    .split(/(\s+|\.\.|\w+(?:\.\w+)?)/)
+    .flatMap((text) => (/^[\w.\s]/.test(text) ? [text] : [...text]))
+    .map((text) => {
+      if (text.trim() === "") return text;
+      const part = span({ class: "text-part" }, text);
+      parts.push(part);
+      return part;
+    });
+  element.replaceChildren(...nodes);
+  return parts;
+}
+
+/*
+ * The most parts that two texts have in common in the same order (their
+ * longest common subsequence), as a map from the new ones to the old.
+ */
+function commonParts(oldParts, newParts) {
+  const isSame = (i, j) => oldParts[i].textContent === newParts[j].textContent;
+
+  // How many there are from the i-th old and j-th new part on.
+  const counts = Array.from({ length: oldParts.length + 1 }, () =>
+    new Array(newParts.length + 1).fill(0),
+  );
+  for (let i = oldParts.length - 1; i >= 0; i--) {
+    for (let j = newParts.length - 1; j >= 0; j--) {
+      counts[i][j] = isSame(i, j)
+        ? counts[i + 1][j + 1] + 1
+        : Math.max(counts[i + 1][j], counts[i][j + 1]);
+    }
+  }
+
+  const pairs = new Map();
+  let i = 0;
+  let j = 0;
+  while (i < oldParts.length && j < newParts.length) {
+    if (isSame(i, j)) pairs.set(newParts[j++], oldParts[i++]);
+    else if (counts[i + 1][j] >= counts[i][j + 1]) i++;
+    else j++;
+  }
+  return pairs;
 }
 
 function isOnScreen({ top, bottom, height }) {
