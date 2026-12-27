@@ -171,9 +171,10 @@ function renderList() {
   // anchored at the same edge regardless of nesting depth, instead of
   // each row separately deciding how wide it needs to be.
   $("traceList").replaceChildren(div({ class: "trace-tree" }, Rows(traceTree)));
-  markActiveScope();
+  markScopes();
   highlightVisibleRows();
 
+  $("traceLegend").classList.toggle("is-hidden", trace.length === 0);
   $("stepCount").textContent = `${trace.length} steps`;
   $("stepCount").title = isLongTrace()
     ? `Syntax highlighting is off for traces over ${LONG_TRACE_LENGTH} steps`
@@ -311,11 +312,15 @@ function Row(state, index, { isPinned = false, note = null } = {}) {
  * Marks the innermost open block that the selected step is in. A block's
  * start and end rows count as in it, unless it's closed: there's nothing to
  * see of it then, so it's the one around.
+ *
+ * On a branch, also marks the blocks it can jump to.
  */
-function markActiveScope() {
+function markScopes() {
   document
-    .querySelector(".trace-block.is-active-scope")
-    ?.classList.remove("is-active-scope");
+    .querySelectorAll(".trace-block:is(.is-active-scope, .is-jump-target)")
+    .forEach((block) =>
+      block.classList.remove("is-active-scope", "is-jump-target"),
+    );
 
   if (!trace[selected]) return;
   const own =
@@ -326,6 +331,9 @@ function markActiveScope() {
       : blockAncestors[selected]?.at(-1);
 
   findRow(scope)?.parentElement.classList.add("is-active-scope");
+  branchTargets(selected).forEach((target) => {
+    findRow(target)?.parentElement.classList.add("is-jump-target");
+  });
 }
 
 /*
@@ -581,6 +589,7 @@ function markInstructions(term) {
     .forEach((row) => row.classList.remove(...marks));
 
   const producer = producerOf(term, selected);
+  $("traceLegend").classList.toggle("is-tracing", producer !== undefined);
   if (producer === undefined) return;
 
   findRow(producer)?.classList.add("marks-origin");

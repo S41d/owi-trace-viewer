@@ -35,7 +35,7 @@ function showState(index) {
 
   findRow(previouslySelected)?.classList.remove("active");
   findRow(index)?.classList.add("active");
-  markActiveScope();
+  markScopes();
 
   $("emptyState").classList.add("is-hidden");
   $("details").classList.remove("is-hidden");

@@ -60,6 +60,8 @@
     --dependency-wash: rgb(211 160 127 / 12%);
     --user: #ad9ad6;
     --user-wash: rgb(173 154 214 / 11%);
+    --jump: #3cc8e1;
+    --jump-wash: rgb(60 200 225 / 24%);
 
     --error-border: rgb(255 147 140 / 35%);
     --error-bg: rgb(192 28 40 / 26%);
@@ -118,6 +120,8 @@
     --dependency-wash: rgb(138 90 68 / 9%);
     --user: #715a9a;
     --user-wash: rgb(113 90 154 / 8%);
+    --jump: #0096af;
+    --jump-wash: rgb(0 150 175 / 22%);
 
     --error-border: rgb(224 27 36 / 35%);
     --error-bg: rgb(224 27 36 / 10%);
@@ -1113,6 +1117,12 @@ p {
     box-shadow: inset 1px 0 0 var(--accent);
 }
 
+/* The start and end rows of a block that the selected branch can jump to. Not
+ * its guide line, which is for the active scope. */
+.trace-block.is-jump-target > .trace-row {
+    --row-fill: var(--jump-wash);
+}
+
 /* Wider than the line itself, so that it's easy to hit. */
 .block-guide {
     position: absolute;
@@ -1723,6 +1733,82 @@ button.term-name:focus-visible {
     border: 1px solid var(--amber);
     background: var(--amber-wash);
     color: var(--amber);
+}
+
+/* The legend of the trace list. Both of its lines are always laid out, in the
+ * same place, for the list not to change size when they take turns. */
+.trace-legend {
+    display: grid;
+    flex: none;
+    padding: 7px 14px;
+    border-top: 1px solid var(--border);
+    color: var(--text-muted);
+    font-size: 11px;
+}
+
+.trace-legend-items {
+    display: flex;
+    grid-area: 1 / 1;
+    flex-wrap: wrap;
+    gap: 4px 14px;
+}
+
+.trace-legend.is-tracing .trace-legend-items:not(.for-value),
+.trace-legend:not(.is-tracing) .for-value {
+    visibility: hidden;
+}
+
+.trace-legend-items span {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    white-space: nowrap;
+}
+
+/* A sample of each: a filled row, or a bar. */
+.trace-legend-items span::before {
+    content: "";
+    width: 12px;
+    height: 12px;
+    border-radius: 3px;
+}
+
+.trace-legend-items .legend-scope::before,
+.for-value span::before {
+    width: 3px;
+    border-radius: 1px;
+}
+
+.legend-jump::before {
+    border: 1px solid var(--jump);
+    background: var(--jump-wash);
+}
+
+.legend-join::before {
+    border: 1px solid var(--join);
+    background: var(--join-wash);
+}
+
+.legend-widen::before {
+    border: 1px solid var(--amber);
+    background: var(--amber-wash);
+}
+
+.legend-scope::before,
+.legend-origin::before {
+    background: var(--accent);
+}
+
+.legend-operand::before {
+    background: var(--dependency);
+}
+
+.legend-use::before {
+    background: var(--user);
+}
+
+.legend-change::before {
+    background: var(--amber);
 }
 
 /* The instructions behind a highlighted term. Only a bar on the left edge:

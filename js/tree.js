@@ -257,6 +257,30 @@ function loopWidensFor(index) {
   return blockWidens[start] ?? [];
 }
 
+/*
+ * The start indices of the blocks that a branch instruction (`br`, `br_if`,
+ * `br_table`, ...) can jump to: to the start of a loop, or else past the end
+ * of the block. Empty for any other instruction.
+ *
+ * Branches count the blocks around them from the inside out, up to the
+ * function's own body, which is its `call` here. An `if` doesn't count: the
+ * interpreter runs its branch as a `block` inside it, which does.
+ */
+function branchTargets(index) {
+  const depths = trace[index]?.instr?.match(/^br\w*((?:\s+\d+)+)/)?.[1];
+  if (!depths) return [];
+
+  const labels = [];
+  for (const block of [...(blockAncestors[index] ?? [])].reverse()) {
+    const instr = trace[block].instr ?? "";
+    if (!/^if\b/.test(instr)) labels.push(block);
+    if (/^(return_)?call/.test(instr)) break;
+  }
+
+  const targets = depths.trim().split(/\s+/).map((depth) => labels[depth]);
+  return [...new Set(targets)].filter((block) => block !== undefined);
+}
+
 function findPreviousBlock(index) {
   for (let i = index - 1; i >= 0; i--) {
     if (trace[i].kind === "block_start") {

@@ -49,6 +49,22 @@
           <span id="stepCount" class="muted"></span>
         </div>
         <div id="traceList" class="trace-list"></div>
+        <!-- What the colors in the list mean. The second line takes the place
+             of the first while pointing at a value in the details. -->
+        <div id="traceLegend" class="trace-legend is-hidden">
+          <div class="trace-legend-items">
+            <span class="legend-scope" title="The innermost scope the selected step is in">current scope</span>
+            <span class="legend-jump" title="A block that the selected branch can jump to">branch target</span>
+            <span class="legend-join" title="Branches merging back together">join</span>
+            <span class="legend-widen" title="The end of a loop iteration">widen</span>
+          </div>
+          <div class="trace-legend-items for-value">
+            <span class="legend-origin">computes it</span>
+            <span class="legend-operand">computes its operands</span>
+            <span class="legend-use">uses it</span>
+            <span class="legend-change">changes it</span>
+          </div>
+        </div>
       </aside>
 
       <div id="panelResizer" class="panel-resizer" role="separator" aria-orientation="vertical" aria-label="Resize execution trace panel" tabindex="0"></div>
