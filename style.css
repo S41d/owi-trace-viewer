@@ -767,6 +767,24 @@ p {
     color: var(--text);
 }
 
+/* In the color its rows have in the list. */
+.jump-link {
+    padding: 1px 8px;
+    border-radius: 99px;
+    background: var(--jump-wash);
+    color: var(--text);
+    font-weight: 650;
+}
+
+.jump-link:hover {
+    text-decoration: underline;
+}
+
+.jump-link:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 1px;
+}
+
 .jump-target-meta {
     margin-left: auto;
     font-size: 11px;
@@ -1405,13 +1423,13 @@ p {
     isolation: isolate;
 
     /* As wide as the visible part of the list (100cqw) leaves after the
-     * indentation of `.block-children` and the margins, rather than as the
+     * indentation of `.block-children`, the margins and the scrollbar, rather than as the
      * longest row, which can be scrolled out of view. At least one tab wide,
      * and no wider than its tabs need. */
     box-sizing: border-box;
     width: clamp(
         98px,
-        100cqw - var(--depth) * var(--indent) - 20px,
+        100cqw - var(--depth) * var(--indent) - 36px,
         var(--tabs) * 120px
     );
 

@@ -20,6 +20,11 @@ let blockAncestors = {};
 let blockEndStart = {};
 
 /*
+ * The reverse: block_start trace index -> its block_end's.
+ */
+let blockStartEnd = {};
+
+/*
  * Map of block_start trace index -> indices of the widen events directly
  * inside that block, one per completed loop iteration. Rebuilt when a
  * trace is loaded (see buildTree).
@@ -121,6 +126,7 @@ function assertOutcome(index, state) {
 function buildTree(traceData) {
   blockAncestors = {};
   blockEndStart = {};
+  blockStartEnd = {};
   blockWidens = {};
 
   let i = 0;
@@ -144,6 +150,7 @@ function buildTree(traceData) {
         if (i < traceData.length && traceData[i].kind === "block_end") {
           blockAncestors[i] = ancestors;
           blockEndStart[i] = startIndex;
+          blockStartEnd[startIndex] = i;
           end = { state: traceData[i], index: i };
           i++;
         }
@@ -258,27 +265,71 @@ function loopWidensFor(index) {
 }
 
 /*
- * The start indices of the blocks that a branch instruction (`br`, `br_if`,
- * `br_table`, ...) can jump to: to the start of a loop, or else past the end
- * of the block. Empty for any other instruction.
- *
- * Branches count the blocks around them from the inside out, up to the
- * function's own body, which is its `call` here. An `if` doesn't count: the
- * interpreter runs its branch as a `block` inside it, which does.
+ * The blocks around a step that branches count, by their start indices: from
+ * the inside out, up to the function's own body, which is its `call` here.
+ * An `if` doesn't count: the interpreter runs its branch as a `block` inside
+ * it, which does.
  */
-function branchTargets(index) {
-  const depths = trace[index]?.instr?.match(/^br\w*((?:\s+\d+)+)/)?.[1];
-  if (!depths) return [];
-
+function labelsAround(index) {
   const labels = [];
   for (const block of [...(blockAncestors[index] ?? [])].reverse()) {
     const instr = trace[block].instr ?? "";
     if (!/^if\b/.test(instr)) labels.push(block);
     if (/^(return_)?call/.test(instr)) break;
   }
+  return labels;
+}
 
+/*
+ * The start indices of the blocks that a branch instruction (`br`, `br_if`,
+ * `br_table`, ...) can jump to. Empty for any other instruction.
+ */
+function branchTargets(index) {
+  const depths = trace[index]?.instr?.match(/^br\w*((?:\s+\d+)+)/)?.[1];
+  if (!depths) return [];
+
+  const labels = labelsAround(index);
   const targets = depths.trim().split(/\s+/).map((depth) => labels[depth]);
   return [...new Set(targets)].filter((block) => block !== undefined);
+}
+
+/*
+ * Where a jump listed at a step (see `renderJumpTargets`) leads: the `block`
+ * it targets, by its start index, and the row where execution goes on from
+ * (`landing`). That's the end of the block, or for a loop the first step of
+ * its next iteration, whose number is `iteration`. `label` counts blocks like
+ * a branch does, or is "ret" for a `return`. `null` if the trace doesn't have
+ * that block.
+ */
+function jumpDestination(index, label) {
+  const labels = labelsAround(index);
+  const block = label === "ret" ? labels.at(-1) : labels[label];
+  if (block === undefined) return null;
+
+  if (/^loop\b/.test(trace[block].instr)) return nextIteration(block, index);
+  return { block, landing: blockStartEnd[block] ?? block };
+}
+
+/*
+ * The destination of a jump back to a loop from the step at `index`. After
+ * the last iteration there's no next one: that's the widen that found so,
+ * which has no `iteration`.
+ */
+function nextIteration(block, index) {
+  const widens = blockWidens[block] ?? [];
+  const position = widens.findIndex((widen) => widen > index);
+  // The trace stops before the end of this iteration.
+  if (position === -1) return { block, landing: block };
+
+  const widen = widens[position];
+  const next = widen + 1;
+  const isLast =
+    trace[widen].converged === true ||
+    next >= trace.length ||
+    next === blockStartEnd[block];
+  return isLast
+    ? { block, landing: widen }
+    : { block, landing: next, iteration: position + 2 };
 }
 
 function findPreviousBlock(index) {

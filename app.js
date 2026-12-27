@@ -98,7 +98,7 @@ function showState(index) {
   renderContext(state.context, diffAgainst?.context);
   renderEvolution(index);
   renderMergeInputs(state, index);
-  renderJumpTargets(state.jts);
+  renderJumpTargets(state.jts, index);
   renderTestResult(assertOutcome(index, state));
 
   // What was highlighted belonged to the step shown before.

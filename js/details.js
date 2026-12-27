@@ -14,6 +14,16 @@ function fillCard(id, children) {
 }
 
 /*
+ * Selects a step and shows its row in the list.
+ */
+function goToStep(index) {
+  selectState(index);
+  findRow(index)?.scrollIntoView({ block: "nearest" });
+  scrollToPinned(index);
+  highlightVisibleRows();
+}
+
+/*
  * A term's name, as a button leading to the step that computed it. Plain
  * text if that step isn't known, or is the one already selected.
  */
@@ -34,11 +44,7 @@ function TermName(term, props = {}) {
       type: "button",
       class: "term-name",
       title: title.join("\n"),
-      onclick: () => {
-        selectState(producer);
-        findRow(producer)?.scrollIntoView({ block: "nearest" });
-        highlightVisibleRows();
-      },
+      onclick: () => goToStep(producer),
     },
     term,
   );
@@ -304,7 +310,7 @@ function ConvergedBadge(converged) {
  * Stack / Locals / Globals breakdown shown for the current
  * state, rather than a raw dumped string.
  */
-function renderJumpTargets(jts) {
+function renderJumpTargets(jts, index) {
   const targets = normalizeJts(jts) ?? [];
 
   if (targets.length === 0) {
@@ -313,13 +319,44 @@ function renderJumpTargets(jts) {
   }
 
   $("jumpTargetsCount").textContent = targets.length;
-  fillCard("jumpTargets", targets.map(JumpTarget));
+  fillCard(
+    "jumpTargets",
+    targets.map((target) =>
+      JumpTarget({ ...target, destination: jumpDestination(index, target.label) }),
+    ),
+  );
 }
 
 /*
- * A jump target's collapsible list of states.
+ * The name of the block a jump leads to, which goes there.
  */
-function JumpTarget({ label, states = [] }) {
+function JumpLink({ block, landing, iteration }) {
+  const { instr } = trace[block];
+  const { kind, id } = trace[landing];
+
+  let where = `${instr} ends`;
+  if (iteration !== undefined) {
+    where = `iteration ${iteration} of ${instr} starts`;
+  } else if (kind === "widen") {
+    where = `the last iteration of ${instr} ends`;
+  } else if (landing === block) {
+    where = `${instr} starts`;
+  }
+
+  return InnerButton(
+    {
+      class: "jump-link",
+      title: `Go to step ${id}, where ${where}`,
+      onactivate: () => goToStep(landing),
+    },
+    instr,
+  );
+}
+
+/*
+ * A jump target's collapsible list of states, with a link to where it is.
+ */
+function JumpTarget({ label, states = [], destination = null }) {
   const expanded = van.state(true);
 
   const unreachable = states.length === 1 && states[0] == null;
@@ -340,6 +377,7 @@ function JumpTarget({ label, states = [] }) {
       },
       span({ class: "chevron" }),
       span({ class: "jump-target-label" }, label),
+      destination ? JumpLink(destination) : null,
       span({ class: "jump-target-meta muted" }, meta),
     ),
     div(
