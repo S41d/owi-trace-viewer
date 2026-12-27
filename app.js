@@ -311,11 +311,15 @@ document.addEventListener("keydown", (event) => {
       break;
 
     /*
-     * Next / previous iteration of the loop around the selected step.
+     * Previous / next iteration of the loop around the selected step. The
+     * divider between the panels has its own use for these while focused.
      */
-    case "i":
-    case "u":
-      nextIndex = findIteration(selected, event.key === "i" ? 1 : -1);
+    case "ArrowLeft":
+      nextIndex = findIteration(selected, -1);
+      break;
+
+    case "ArrowRight":
+      nextIndex = findIteration(selected, 1);
       break;
 
     /*
