@@ -1221,7 +1221,7 @@ p {
 .value,
 .context-entry,
 .term-name,
-.evolution-table td {
+.value-table td {
     transition:
         background-color 0.15s,
         color 0.15s,
@@ -1390,27 +1390,30 @@ p {
 }
 
 /* ----------------------------------------------------------------------
- * Value evolution across loop iterations
+ * Tables comparing states (see js/value-table.js)
  * ---------------------------------------------------------------------- */
 
-.evolution-scroll {
+.value-table-scroll {
     position: relative;
     overflow-x: auto;
     border: 1px solid var(--border);
     border-radius: 8px;
 }
 
-.evolution-table {
+.value-table {
     width: 100%;
+    /* Not inherited by tables: the page has no doctype, so it's in quirks mode. */
+    color: var(--text);
     /* Not "collapse": borders would scroll away from the sticky column. */
     border-collapse: separate;
     border-spacing: 0;
     font: 12px/1.4 var(--mono);
 }
 
-.evolution-table th,
-.evolution-table td {
-    min-width: 130px;
+.value-table th,
+.value-table td {
+    /* Fits an interval up to the largest i32 on one line. */
+    min-width: 170px;
     padding: 8px 10px;
     border-left: 1px solid var(--border);
     text-align: left;
@@ -1418,13 +1421,13 @@ p {
     overflow-wrap: anywhere;
 }
 
-.evolution-table tbody th,
-.evolution-table tbody td {
+.value-table tbody th,
+.value-table tbody td {
     border-top: 1px solid var(--border);
 }
 
 /* The value's name stays in view while iterations scroll past it. */
-.evolution-table th:first-child {
+.value-table th:first-child {
     position: sticky;
     left: 0;
     z-index: 1;
@@ -1436,17 +1439,17 @@ p {
     white-space: nowrap;
 }
 
-.evolution-table thead th {
+.value-table thead th {
     background: var(--surface-inset);
     white-space: nowrap;
 }
 
-.evolution-table thead th.active {
+.value-table thead th.active {
     background: var(--accent-soft);
     box-shadow: inset 0 2px 0 var(--accent);
 }
 
-.evolution-table th button {
+.value-table th button {
     padding: 0;
     border: 0;
     background: transparent;
@@ -1456,43 +1459,48 @@ p {
     cursor: pointer;
 }
 
-.evolution-table th button:hover {
+.value-table th button:hover {
     text-decoration: underline;
 }
 
-.evolution-table th button:focus-visible,
-.evolution-toggle:focus-visible {
+.value-table th button:focus-visible,
+.value-table-toggle:focus-visible {
     outline: 2px solid var(--accent);
     outline-offset: 2px;
 }
 
-.evolution-table .badge {
+.value-table .badge {
     margin-left: 8px;
 }
 
+.badge-unreachable {
+    color: var(--text-muted);
+    background: var(--button);
+}
+
 /* A change gets a thin mark; in the selected iteration, a tint too. */
-:where(#details:not(.is-tracing)) .evolution-table .is-changed {
+:where(#details:not(.is-tracing)) .value-table .is-changed {
     box-shadow: inset 2px 0 0 var(--amber);
 }
 
-:where(#details:not(.is-tracing)) .evolution-table .is-current {
+:where(#details:not(.is-tracing)) .value-table .is-current {
     background: var(--accent-soft);
 }
 
-:where(#details:not(.is-tracing)) .evolution-table .is-current.is-changed {
+:where(#details:not(.is-tracing)) .value-table .is-current.is-changed {
     background: var(--amber-wash);
 }
 
-.evolution-table .is-same {
+.value-table .is-same:not(.is-current) {
     color: var(--text-dim);
 }
 
-.evolution-note {
+.value-table-note {
     color: var(--text-muted);
     font-size: 13px;
 }
 
-.evolution-toggle {
+.value-table-toggle {
     margin-top: 10px;
     padding: 0;
     border: 0;
@@ -1504,7 +1512,7 @@ p {
     font-family: inherit;
 }
 
-.evolution-toggle:hover {
+.value-table-toggle:hover {
     color: var(--text);
 }
 
@@ -1540,7 +1548,8 @@ button.term-name:focus-visible {
     outline-offset: 1px;
 }
 
-.value .term-name {
+.value .term-name,
+.value-table td .term-name {
     margin-left: 8px;
 }
 
@@ -1573,13 +1582,13 @@ button.term-name:focus-visible {
 
 .value.is-linked,
 .context-entry.is-linked,
-.evolution-table .is-linked {
+.value-table .is-linked {
     outline: 2px solid var(--accent);
     background: var(--accent-soft);
 }
 
 /* Inside the cell: around it, the table's edge would cut it off. */
-.evolution-table td {
+.value-table td {
     outline-offset: -2px;
 }
 
@@ -1596,7 +1605,7 @@ button.term-name:focus-visible {
 /* Terms the highlighted one was computed from. */
 .value.is-dependency,
 .context-entry.is-dependency,
-.evolution-table .is-dependency {
+.value-table .is-dependency {
     outline: 1px dashed var(--dependency);
     background: var(--dependency-wash);
 }
@@ -1604,7 +1613,7 @@ button.term-name:focus-visible {
 /* Terms that were computed from the highlighted one. */
 .value.is-user,
 .context-entry.is-user,
-.evolution-table .is-user {
+.value-table .is-user {
     outline: 1px dotted var(--user);
     background: var(--user-wash);
 }
@@ -1738,7 +1747,7 @@ button.term-name:focus-visible {
     animation: pulse 0.4s ease-out;
 }
 
-.evolution-table thead th.active {
+.value-table thead th.active {
     animation: highlight 0.2s ease-out;
 }
 

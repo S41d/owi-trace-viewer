@@ -240,14 +240,14 @@ function describeMergeInput(state, index, name) {
  * `inputs` is populated for "join" (branches merging back together,
  * e.g. after an if/else) and "widen" (one loop fixpoint iteration)
  * steps: the named states that were combined to produce this step's
- * resulting state. Hidden entirely for every other kind. For "widen"
+ * resulting state, which is compared with them. Hidden entirely for every other kind. For "widen"
  * steps, `converged` additionally says whether this iteration reached
  * the fixpoint (the loop is about to exit) or will run another lap.
  */
 function renderMergeInputs(state, index) {
   const isWiden = state.kind === "widen";
 
-  $("mergeInputsTitle").textContent = isWiden ? "Before widening" : "Join inputs";
+  $("mergeInputsTitle").textContent = isWiden ? "Widening" : "Join";
   $("mergeInputsConverged").replaceWith(
     ConvergedBadge(isWiden ? state.converged : undefined),
   );
@@ -257,19 +257,29 @@ function renderMergeInputs(state, index) {
     return;
   }
 
-  // A widen's inputs are the same state one lap apart, so mark what the
-  // lap changed. A join's are alternatives: neither comes before the other.
-  const previous = isWiden ? widenInput(state, "previous") : null;
+  // The trace doesn't always record what a widen results in.
+  const result = isWiden ? widenResult(index) : state;
+  const isMissing = isWiden && result === null;
 
+  // A widen's states follow each other. A join's inputs are alternatives:
+  // neither comes before the other.
   fillCard(
     "mergeInputs",
-    state.inputs.map((input) =>
-      JumpTarget({
-        ...describeMergeInput(state, index, input.name),
-        states: [input.state],
-        previousState: input.name === "previous" ? null : previous,
-      }),
-    ),
+    StateComparison({
+      states: [
+        ...state.inputs.map((input) => ({
+          ...describeMergeInput(state, index, input.name),
+          state: input.state,
+        })),
+        !isMissing && {
+          label: isWiden ? "After widening" : "Joined",
+          title: "The state shown above",
+          state: result?.stack ? result : null,
+          isCurrent: true,
+        },
+      ].filter(Boolean),
+      isSequence: isWiden,
+    }),
   );
 }
 
@@ -307,10 +317,9 @@ function renderJumpTargets(jts) {
 }
 
 /*
- * A named, collapsible list of states. `previousState`, when given, is the
- * state to highlight changes against.
+ * A jump target's collapsible list of states.
  */
-function JumpTarget({ label, title = "", states = [], previousState = null }) {
+function JumpTarget({ label, states = [] }) {
   const expanded = van.state(true);
 
   const unreachable = states.length === 1 && states[0] == null;
@@ -325,7 +334,6 @@ function JumpTarget({ label, title = "", states = [], previousState = null }) {
     button(
       {
         type: "button",
-        title,
         class: () => classes("jump-target-header", expanded.val && "is-expanded"),
         "aria-expanded": () => String(expanded.val),
         onclick: () => (expanded.val = !expanded.val),
@@ -348,7 +356,7 @@ function JumpTarget({ label, title = "", states = [], previousState = null }) {
                 : null,
               state == null
                 ? EmptyValue("unreachable", "no-state")
-                : StateGrid(state, previousState),
+                : StateGrid(state),
             ),
           ),
         ),
@@ -361,12 +369,12 @@ function JumpTarget({ label, title = "", states = [], previousState = null }) {
  * The call stack is left out: only calling or returning from a function
  * changes it, so it's always the current step's.
  */
-function StateGrid(state, previousState) {
+function StateGrid(state) {
   const section = (title, name, Component = Values) =>
     div(
       { class: "jump-target-state-section" },
       div({ class: "jump-target-state-title" }, title),
-      div({ class: "values" }, Component(state[name], previousState?.[name])),
+      div({ class: "values" }, Component(state[name])),
     );
 
   return div(
