@@ -1768,6 +1768,50 @@ button.term-name:focus-visible {
     color: var(--text-muted);
 }
 
+/* On the right, out of the way of the definition. */
+.context-entry-frame {
+    margin-left: auto;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--text);
+    font: inherit;
+    cursor: pointer;
+}
+
+.context-entry-frame:hover {
+    text-decoration: underline;
+}
+
+.context-entry-frame:focus-visible {
+    border-radius: 2px;
+    outline: 2px solid var(--accent);
+    outline-offset: 1px;
+}
+
+/* A block's name in a definition: a link, but part of the sentence. */
+.block-name {
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--text);
+    font: inherit;
+    text-align: left;
+    text-decoration: underline dotted;
+    text-underline-offset: 3px;
+    cursor: pointer;
+}
+
+.block-name:hover {
+    text-decoration-style: solid;
+}
+
+.block-name:focus-visible {
+    border-radius: 2px;
+    outline: 2px solid var(--accent);
+    outline-offset: 1px;
+}
+
 .is-linked > .term-name,
 .term-name.is-linked {
     background: var(--accent);

@@ -4,8 +4,8 @@
  */
 
 /*
- * Map of term name -> how that term was computed, `{ parts, operands }`
- * (see collectDefinitions), and the reverse: term name -> names of the
+ * Map of term name -> how that term was computed, `{ parts, operands, note }`
+ * (see collectDefinitions; `note` has the details, if any), and the reverse: term name -> names of the
  * terms computed directly from it. Rebuilt when a trace is loaded.
  */
 let termDefinitions = new Map();
@@ -174,6 +174,14 @@ function consumedValues(instr, before, after) {
 }
 
 /*
+ * Where a slot (see `stateSlots`) of the state at `index` lives, as a part of
+ * a definition. Only globals are the same in every call.
+ */
+function slotPart(label, index) {
+  return { slot: label, frame: label.startsWith("global") ? undefined : frameOf(index) };
+}
+
+/*
  * Works out how each term was computed. The trace only names terms, but a
  * term never changes once created, so the step where it first appears says
  * where it comes from: an instruction's operands, a loop's widening, or
@@ -193,14 +201,14 @@ function collectDefinitions() {
     if (map.get(term).at(-1) !== index) map.get(term).push(index);
   };
 
-  const define = (term, parts) => {
+  const define = (term, parts, note = "") => {
     if (term === null || termDefinitions.has(term)) return;
 
     const operands = parts.flatMap((part) => (part.term ? [part.term] : []));
     // Codex can simplify a result to one of its operands ("x + 0").
     if (operands.includes(term)) return;
 
-    termDefinitions.set(term, { parts, operands });
+    termDefinitions.set(term, { parts, operands, note });
     operands.forEach((operand) => {
       if (!termUses.has(operand)) termUses.set(operand, new Set());
       termUses.get(operand).add(term);
@@ -238,20 +246,32 @@ function collectDefinitions() {
     }
 
     if (event.kind === "widen") {
+      const loop = blockAncestors[index]?.at(-1);
       const iteration = loopWidensFor(index).indexOf(index) + 1;
       stateSlots(widenInput(event, "next")).forEach(({ label, value }) => {
-        define(value.term, [
-          `${label} after iteration ${iteration}, joined with its initial value`,
-        ]);
+        define(
+          value.term,
+          [slotPart(label, index), ` after iteration ${iteration} of `, { block: loop }],
+          "Joined with its value from before the loop",
+        );
         if (!termProducers.has(value.term)) record(termProducers, value.term, index);
       });
       stateSlots(after).forEach(({ label, value }) => {
-        define(value.term, [`${label} at the start of an iteration, after widening`]);
+        define(
+          value.term,
+          [slotPart(label, index), " at the start of ", { block: loop }],
+          "At the start of each iteration, after widening",
+        );
 
         // Each widening starts another iteration with the same loop variable,
-        // except the last, which found there was nothing left to change.
+        // except the last, which found there was nothing left to change. The
+        // variables of the loops around it are in its state too, but aren't its
+        // own.
         const isLoopVariable =
-          termProducers.get(value.term)?.every((i) => trace[i].kind === "widen") ?? true;
+          termProducers
+            .get(value.term)
+            ?.every((i) => trace[i].kind === "widen" && blockAncestors[i]?.at(-1) === loop) ??
+          true;
         if (isLoopVariable && event.converged !== true) {
           record(termProducers, value.term, index);
         }
@@ -273,11 +293,12 @@ function collectDefinitions() {
     }
 
     stateSlots(after).forEach(({ label, value }) => {
-      define(value.term, [
+      define(
+        value.term,
         event.kind === "block_end"
-          ? `${label}, joined at the end of ${event.instr}`
-          : `introduced at step ${event.id}, ${event.instr}`,
-      ]);
+          ? [slotPart(label, index), " at the end of ", { block: blockEndStart[index] }]
+          : [`introduced at step ${event.id}, ${event.instr}`],
+      );
       if (!termProducers.has(value.term)) record(termProducers, value.term, index);
     });
 
@@ -310,10 +331,44 @@ function stepsFor(steps, term, index) {
   );
 }
 
-function definitionText(term) {
-  const definition = termDefinitions.get(term);
-  if (!definition) return null;
-  return definition.parts.map((part) => part.term ?? part).join("");
+/*
+ * How a term was computed: a list of texts, `{ term }`s and `{ block }`s (by
+ * start index), or `null` if that isn't known.
+ */
+function definitionParts(term) {
+  return termDefinitions.get(term)?.parts.map((part) => part.slot ?? part) ?? null;
+}
+
+/*
+ * The call that the local or stack slot in a term's definition belongs to, by
+ * its start index. `undefined` if there's none, or if it's the one that the
+ * step at `index` is in, which goes without saying.
+ */
+function definitionFrame(term, index) {
+  const frame = termDefinitions.get(term)?.parts.find((part) => part.slot)?.frame;
+  return frame === frameOf(index) ? undefined : frame;
+}
+
+function definitionText(term, index) {
+  const parts = definitionParts(term);
+  if (!parts) return null;
+
+  const text = parts
+    .map((part) =>
+      part.block === undefined ? (part.term ?? part) : blockName(part.block),
+    )
+    .join("");
+  const frame = definitionFrame(term, index);
+  return frame === undefined ? text : `${text}, in ${blockName(frame)}`;
+}
+
+/*
+ * A block's instruction, with its step number as in the trace list if there's
+ * no label or function to tell it apart.
+ */
+function blockName(block) {
+  const { instr, id } = trace[block];
+  return isCall(block) || instr.includes("$") ? instr : `${instr} #${id}`;
 }
 
 /*

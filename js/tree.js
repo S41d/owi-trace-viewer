@@ -297,9 +297,25 @@ function labelsAround(index) {
   for (const block of [...(blockAncestors[index] ?? [])].reverse()) {
     const instr = trace[block].instr ?? "";
     if (!/^if\b/.test(instr)) labels.push(block);
-    if (/^(return_)?call/.test(instr)) break;
+    if (isCall(block)) break;
   }
   return labels;
+}
+
+function isCall(index) {
+  return /^(return_)?call/.test(trace[index].instr ?? "");
+}
+
+/*
+ * The `call` whose locals and stack the state at `index` has, by its start
+ * index. A call's own start and end rows are already in it. `undefined`
+ * outside of any function.
+ */
+function frameOf(index) {
+  const own = trace[index].kind === "block_start" ? index : blockEndStart[index];
+  return [...(blockAncestors[index] ?? []), own].findLast(
+    (block) => block !== undefined && isCall(block),
+  );
 }
 
 /*

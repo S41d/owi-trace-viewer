@@ -28,7 +28,7 @@ function goToStep(index) {
  * text if that step isn't known, or is the one already selected.
  */
 function TermName(term, props = {}) {
-  const definition = definitionText(term);
+  const definition = definitionText(term, selected);
   const producer = producerOf(term, selected);
   const title = definition ? [`${term} = ${definition}`] : [];
 
@@ -47,6 +47,24 @@ function TermName(term, props = {}) {
       onclick: () => goToStep(producer),
     },
     term,
+  );
+}
+
+/*
+ * The name of a call, loop or other block that a definition mentions, which
+ * goes to where it starts.
+ */
+function BlockName(block) {
+  if (block === selected) return blockName(block);
+
+  return button(
+    {
+      type: "button",
+      class: "block-name",
+      title: `Go to step ${trace[block].id}, where it starts`,
+      onclick: () => goToStep(block),
+    },
+    blockName(block),
   );
 }
 
@@ -140,7 +158,8 @@ function renderContext(context, previousContext = null) {
  * `change` is "added", "changed", or `null` if the step left it as it was.
  */
 function ContextEntry({ term, value }, change) {
-  const definition = termDefinitions.get(term);
+  const definition = definitionParts(term);
+  const frame = definitionFrame(term, selected);
 
   return span(
     { class: classes("context-entry", change), "data-term": term },
@@ -148,13 +167,35 @@ function ContextEntry({ term, value }, change) {
     span({ class: "context-entry-value" }, value),
     definition
       ? span(
-          { class: "context-entry-definition" },
+          {
+            class: "context-entry-definition",
+            title: termDefinitions.get(term).note,
+          },
           "= ",
-          definition.parts.map((part) =>
-            part.term ? TermName(part.term, { "data-term": part.term }) : part,
-          ),
+          definition.map((part) => {
+            if (part.block !== undefined) return BlockName(part.block);
+            return part.term ? TermName(part.term, { "data-term": part.term }) : part;
+          }),
         )
       : null,
+    frame === undefined ? null : FrameCallStack(frame),
+  );
+}
+
+/*
+ * The call stack of another call than the current one, which goes to it.
+ */
+function FrameCallStack(frame) {
+  const frames = callStackNames(trace[frame].call_stack);
+
+  return button(
+    {
+      type: "button",
+      class: "context-entry-frame",
+      title: `In another call: ${frames.join(" › ")}\nClick to go to step ${trace[frame].id}, where it starts`,
+      onclick: () => goToStep(frame),
+    },
+    CallStackText(frames),
   );
 }
 
@@ -424,19 +465,27 @@ function StateGrid(state) {
  */
 const CALL_STACK_ENDS = { outer: 1, inner: 3 };
 
-/*
- * The functions being called, outermost first, in the header. Hidden if
- * there's no state, or no function.
- */
-function renderCallStack(callStack, previousCallStack) {
-  const names = (values) => (normalizeValues(values) ?? []).map(({ text }) => text);
-  const frames = names(callStack);
-  const previous = previousCallStack && names(previousCallStack);
+function callStackNames(callStack) {
+  return (normalizeValues(callStack) ?? []).map(({ text }) => text);
+}
+
+function CallStackText(frames) {
   const { outer, inner } = CALL_STACK_ENDS;
   const shown =
     frames.length > outer + inner + 1
       ? [...frames.slice(0, outer), "…", ...frames.slice(-inner)]
       : frames;
+
+  return [span({ class: "call-stack-label" }, "call stack"), ` ${shown.join(" › ")}`];
+}
+
+/*
+ * The functions being called, outermost first, in the header. Hidden if
+ * there's no state, or no function.
+ */
+function renderCallStack(callStack, previousCallStack) {
+  const frames = callStackNames(callStack);
+  const previous = previousCallStack && callStackNames(previousCallStack);
 
   const element = $("callStack");
   element.classList.toggle("is-hidden", frames.length === 0);
@@ -445,10 +494,7 @@ function renderCallStack(callStack, previousCallStack) {
     Boolean(previous) && previous.join() !== frames.join(),
   );
   element.title = `Call stack, ${frames.length} deep: ${frames.join(" › ")}`;
-  element.replaceChildren(
-    span({ class: "call-stack-label" }, "call stack"),
-    ` ${shown.join(" › ")}`,
-  );
+  element.replaceChildren(...CallStackText(frames));
 }
 
 /*
