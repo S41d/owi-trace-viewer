@@ -317,10 +317,9 @@ function Row(state, index, { isPinned = false, note = null } = {}) {
  */
 function markScopes() {
   document
-    .querySelectorAll(".trace-block:is(.is-active-scope, .is-jump-target)")
-    .forEach((block) =>
-      block.classList.remove("is-active-scope", "is-jump-target"),
-    );
+    .querySelector(".trace-block.is-active-scope")
+    ?.classList.remove("is-active-scope");
+  markJumpTargets([]);
 
   if (!trace[selected]) return;
   const own =
@@ -331,8 +330,19 @@ function markScopes() {
       : blockAncestors[selected]?.at(-1);
 
   findRow(scope)?.parentElement.classList.add("is-active-scope");
-  branchTargets(selected).forEach((target) => {
-    findRow(target)?.parentElement.classList.add("is-jump-target");
+  markJumpTargets(branchTargets(selected));
+}
+
+/*
+ * Marks these blocks, given by their start indices, as where a jump leads,
+ * instead of the ones that were.
+ */
+function markJumpTargets(blocks) {
+  document
+    .querySelectorAll(".trace-block.is-jump-target")
+    .forEach((block) => block.classList.remove("is-jump-target"));
+  blocks.forEach((block) => {
+    findRow(block)?.parentElement.classList.add("is-jump-target");
   });
 }
 

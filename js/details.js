@@ -355,6 +355,8 @@ function JumpLink({ block, landing, iteration }) {
 
 /*
  * A jump target's collapsible list of states, with a link to where it is.
+ * Pointing at it, or focusing something in it, marks only that target in the
+ * trace list.
  */
 function JumpTarget({ label, states = [], destination = null }) {
   const expanded = van.state(true);
@@ -366,8 +368,17 @@ function JumpTarget({ label, states = [], destination = null }) {
       ? ""
       : `${states.length} states`;
 
+  const markThis = () => destination && markJumpTargets([destination.block]);
+  const markAll = () => markJumpTargets(branchTargets(selected));
+
   return div(
-    { class: "jump-target-item" },
+    {
+      class: "jump-target-item",
+      onmouseenter: markThis,
+      onmouseleave: markAll,
+      onfocusin: markThis,
+      onfocusout: markAll,
+    },
     button(
       {
         type: "button",

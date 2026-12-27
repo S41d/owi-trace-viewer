@@ -282,15 +282,40 @@ function labelsAround(index) {
 
 /*
  * The start indices of the blocks that a branch instruction (`br`, `br_if`,
- * `br_table`, ...) can jump to. Empty for any other instruction.
+ * `br_table`, ...) can jump to with the values it has at this step, which can
+ * be fewer than it names. For a `return`, that's the function's `call`. Empty
+ * for any other instruction.
  */
 function branchTargets(index) {
-  const depths = trace[index]?.instr?.match(/^br\w*((?:\s+\d+)+)/)?.[1];
+  const instr = trace[index]?.instr ?? "";
+  const labels = labelsAround(index);
+
+  if (instr === "return") {
+    return labels.length > 0 && jumpsTo(index, "ret") ? [labels.at(-1)] : [];
+  }
+
+  const depths = instr.match(/^br\w*((?:\s+\d+)+)/)?.[1];
   if (!depths) return [];
 
-  const labels = labelsAround(index);
-  const targets = depths.trim().split(/\s+/).map((depth) => labels[depth]);
+  const targets = depths
+    .trim()
+    .split(/\s+/)
+    .filter((depth) => jumpsTo(index, depth))
+    .map((depth) => labels[depth]);
   return [...new Set(targets)].filter((block) => block !== undefined);
+}
+
+/*
+ * Whether the step at `index` can jump to `label` itself. Its `jts` also has
+ * the jumps of the steps before it, so that's if it added one.
+ */
+function jumpsTo(index, label) {
+  const { jts } = trace[index];
+  // Without them, there's no telling: assume that it can.
+  if (!jts) return true;
+
+  const count = (event) => event?.jts?.[label]?.length ?? 0;
+  return count(trace[index]) > count(trace[index - 1]);
 }
 
 /*
