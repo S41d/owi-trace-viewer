@@ -6,6 +6,13 @@
 }
 
 :root {
+    /* For the scrollbars. */
+    color-scheme: dark;
+
+    /* The trace list's rows, and how far each level of nesting goes in. */
+    --row-height: 26px;
+    --indent: 14px;
+
     font-family: "Adwaita Sans", Inter, Cantarell, system-ui, sans-serif;
     font-synthesis: none;
     --mono:
@@ -72,6 +79,7 @@
 }
 
 :root[data-theme="light"] {
+    color-scheme: light;
     --bg: #fafafb;
     --text: #323237;
     --text-muted: #66666b;
@@ -371,13 +379,20 @@ p {
  * out of view. The height is that of 100 rows, until the real one is known. */
 .row-group {
     content-visibility: auto;
-    contain-intrinsic-size: auto none auto 3600px;
+    contain-intrinsic-size: auto none auto 2600px;
 }
 
 .row-content {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: 6px;
+    height: 100%;
+}
+
+.row-note {
+    flex: none;
+    color: var(--text-dim);
+    font-size: 11px;
 }
 
 /* Badges + the step id, grouped as one right-aligned unit. */
@@ -385,6 +400,8 @@ p {
     display: flex;
     flex: none;
     align-items: center;
+    /* The whole height of the row, to cover what's beneath. */
+    align-self: stretch;
     gap: 8px;
     margin-left: auto;
     padding-left: 10px;
@@ -445,6 +462,7 @@ p {
  */
 .instr.language-wasm {
     display: inline-block;
+    height: auto;
     margin: 0;
     padding: 0;
     border: 0;
@@ -485,7 +503,10 @@ p {
 }
 
 .details-panel {
-    padding: 24px;
+    padding: 0 24px 24px;
+    container: details / inline-size;
+    /* What's focused isn't left under the header. */
+    scroll-padding-top: 60px;
     min-width: 0;
     /* A fallback, not the primary scroller: keeps very tall details
      * (many locals/jump targets) from growing past the fixed .layout
@@ -495,51 +516,87 @@ p {
     scrollbar-gutter: stable;
 }
 
+/* One line, which stays in view while the panel scrolls. As high as the
+ * trace's own title next to it. */
 .instruction-header {
-    padding-bottom: 18px;
-    border-bottom: 0;
+    position: sticky;
+    z-index: 3;
+    top: 0;
+    display: flex;
+    align-items: center;
+    gap: 6px 16px;
+    min-height: 44px;
+    margin: 0 -24px 14px;
+    padding: 6px 24px;
+    border-bottom: 1px solid var(--divider);
+    background: var(--surface);
 }
 
-/* Cut off rather than wrapped, which would push the state down. */
-.eyebrow {
+.instruction-line {
+    display: flex;
     flex: 1;
+    align-items: baseline;
+    gap: 12px;
+    min-width: 0;
+}
+
+.step-number {
+    flex: none;
+    color: var(--text-dim);
+    font: 13px var(--mono);
+}
+
+/* Never wrapped, which would push the state down: see `fullInstruction`. */
+.instruction-header h2 {
+    flex: 0 1 auto;
     min-width: 0;
     overflow: hidden;
+    color: var(--text);
+    font: 600 17px/1.4 var(--mono);
     text-overflow: ellipsis;
-    white-space: nowrap;
+    white-space: pre;
+}
+
+/* The first to give way when there isn't enough room. */
+.step-note {
+    flex: 1 1 0;
+    min-width: 0;
+    overflow: hidden;
     color: var(--text-muted);
     font-size: 13px;
-    font-weight: 400;
+    text-overflow: ellipsis;
+    white-space: nowrap;
 }
 
-.instruction-header h2 {
+.full-instruction.language-wasm {
+    max-height: 40vh;
+    margin: 0 0 14px;
+    padding: 10px 12px;
+    overflow: auto;
+    border: 0;
+    border-radius: 9px;
+    background: var(--surface-card);
+    box-shadow: var(--card-shadow);
     color: var(--text);
-    font: 600 24px/1.3 var(--mono);
-
-    /* Unlike the trace-row `.instr`, this has room to show a wast
-     * command's full text (e.g. a multi-line module definition)
-     * instead of truncating it to one line. */
+    font: 12px/1.5 var(--mono);
+    text-shadow: none;
     white-space: pre-wrap;
-    word-break: break-word;
-}
-
-/* Sized down by `sizeInstructionText` in app.js once the full text (a
- * multi-line module definition, say) is too big to read comfortably at
- * the normal 24px. `line-height` stays the shorthand's unitless 1.3, so
- * it scales down with the font-size automatically. */
-.instruction-header h2.is-long-instruction {
-    font-size: 16px;
-}
-
-.instruction-header h2.is-very-long-instruction {
-    font-size: 12px;
+    overflow-wrap: anywhere;
 }
 
 .instruction-meta {
     display: flex;
+    flex: none;
     align-items: center;
     gap: 6px;
-    margin-bottom: 8px;
+}
+
+/* Always two lines in a narrow panel, whatever the instruction. */
+@container details (max-width: 600px) {
+    .instruction-header {
+        flex-direction: column;
+        align-items: stretch;
+    }
 }
 
 .instruction-id,
@@ -986,6 +1043,8 @@ p {
     .layout {
         display: block;
         flex: none;
+        /* Or the header of the details would stick to this, not the window. */
+        overflow: visible;
     }
 
     .trace-panel {
@@ -1013,7 +1072,11 @@ p {
     display: block;
 
     width: 100%;
-    padding: 8px 10px;
+    height: var(--row-height);
+    padding: 0 10px 0 8px;
+
+    /* Not under the pinned rows when scrolled to. */
+    scroll-margin-top: calc(var(--pins, 0) * var(--row-height));
 
     border: 0;
     border-bottom: 0;
@@ -1038,9 +1101,16 @@ p {
 
 .block-children {
     position: relative;
-    margin-left: 19px;
-    padding-left: 4px;
+    /* Under where the start row's text begins. */
+    margin-left: 8px;
+    padding-left: calc(var(--indent) - 9px);
     border-left: 1px solid var(--guide);
+}
+
+/* The guide line of the innermost scope the selected step is in. */
+.trace-block.is-active-scope > .block-children {
+    border-left-color: var(--accent);
+    box-shadow: inset 1px 0 0 var(--accent);
 }
 
 /* Wider than the line itself, so that it's easy to hit. */
@@ -1078,6 +1148,29 @@ p {
 
 .trace-row:hover {
     --row-fill: var(--surface-hover);
+}
+
+/*
+ * The calls and loops around the rows in view, stacked at the top of the
+ * list. A row is pinned for as long as its block (`.trace-block`) is there,
+ * and is pushed out by the end of it, under those of the blocks around.
+ */
+.trace-block {
+    scroll-margin-top: calc(var(--pins, 0) * var(--row-height));
+}
+
+.trace-row.is-pinned {
+    position: sticky;
+    z-index: calc(10 - var(--pins, 0));
+    top: calc(var(--pins, 0) * var(--row-height));
+    background:
+        linear-gradient(var(--row-fill), var(--row-fill)),
+        var(--surface-alt);
+}
+
+/* The block's end row, which its start row is still above. */
+.trace-row.is-pinned ~ .trace-row {
+    scroll-margin-top: calc((var(--pins, 0) + 1) * var(--row-height));
 }
 
 /*
@@ -1119,44 +1212,38 @@ p {
     padding: 1px 6px;
 }
 
-/* Small structural icons */
-
-.kind-icon {
+/* The arrow after a block's name. It stops next to the step id when the name
+ * goes on beneath that, so it can always be reached: its distance from the
+ * edge is what `.row-end` takes with only the id in it. */
+.block-arrow {
+    position: sticky;
+    right: calc(20px + var(--id-length) * 1ch);
     display: flex;
-    flex: 0 0 16px;
+    flex: none;
     align-items: center;
+    align-self: stretch;
     justify-content: center;
-    width: 16px;
-    height: 16px;
-    margin-right: 5px;
-    background-color: transparent;
-    border: none;
-    padding: 0;
+    width: 18px;
+    background:
+        linear-gradient(var(--row-fill), var(--row-fill)),
+        var(--surface-alt);
+    color: var(--text-dim);
+    font: 11px var(--mono);
 }
 
-.block-start-icon {
-    width: 18px;
-    height: 18px;
-    border-radius: 5px;
+.block-start-arrow {
     color: var(--text-muted);
     cursor: pointer;
-    transition:
-        background-color 0.15s,
-        color 0.15s;
+    transition: color 0.15s;
 }
 
-.block-start-icon:hover {
-    background: var(--button-hover);
+.block-start-arrow:hover {
     color: var(--text);
 }
 
-.block-start-icon:focus-visible {
+.block-start-arrow:focus-visible {
     outline: 2px solid var(--accent);
-    outline-offset: 1px;
-}
-
-.block-end-icon {
-    color: var(--text-dim);
+    outline-offset: -2px;
 }
 
 /*
@@ -1174,28 +1261,14 @@ p {
     transition: transform 0.15s ease;
 }
 
-.block-start-icon.is-expanded .chevron {
+.block-start-arrow.is-expanded .chevron {
     transform: rotate(90deg);
 }
 
 /* Mirrored and static: pairs visually with the start icon above. */
-.block-end-icon .chevron {
+.block-end-arrow .chevron {
     border-width: 4px 6px 4px 0;
     border-color: transparent currentColor transparent transparent;
-}
-
-.kind-dot {
-    width: 7px;
-    height: 7px;
-    border-radius: 50%;
-}
-
-.join-dot {
-    background: var(--join);
-}
-
-.widen-dot {
-    background: var(--amber);
 }
 
 /*
@@ -1290,20 +1363,13 @@ p {
     border-bottom: 0;
 }
 
-.loop-tab-group-header {
-    padding: 8px 10px 6px;
-    font-size: 11px;
-    font-weight: 650;
-    color: var(--text-muted);
-}
-
 /* One track with the open iteration raised on it, as GNOME's toggle groups. */
 .loop-tab-bar {
     /* As many equal columns as fit, on several lines if needed. */
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(92px, 1fr));
     gap: 3px;
-    margin: 0 10px 8px;
+    margin: 4px 10px 6px;
     padding: 3px;
     border-radius: 9px;
     background: var(--button);
@@ -1316,7 +1382,7 @@ p {
     box-sizing: border-box;
     width: clamp(
         98px,
-        100cqw - var(--depth) * 24px - 20px,
+        100cqw - var(--depth) * var(--indent) - 20px,
         var(--tabs) * 120px
     );
 

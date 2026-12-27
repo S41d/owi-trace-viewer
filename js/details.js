@@ -417,17 +417,26 @@ function renderCallStack(callStack, previousCallStack) {
   );
 }
 
-function getStepLabel(state) {
-  switch (state.kind) {
-    case "block_start":
-      return `Block start · execution step ${state.id}`;
+/*
+ * Whether a step starts or ends what's nested in the trace. Not called a
+ * block on the page: calls, loops and script commands have these steps too,
+ * and it would read as Wasm's own `block`.
+ */
+function boundaryNote(state) {
+  return { block_start: "Start", block_end: "End" }[state.kind];
+}
 
-    case "block_end":
-      return `Block end · execution step ${state.id}`;
+/*
+ * The header has the instruction on one line. The whole `text` goes below it
+ * if that isn't enough: for a script command with several lines, like a
+ * module definition, or for a line that's cut off.
+ */
+function renderFullInstruction(text) {
+  const { scrollWidth, clientWidth } = $("instruction");
+  const isWhole = !text.includes("\n") && scrollWidth <= clientWidth;
 
-    default:
-      return `Execution step ${state.id}`;
-  }
+  $("fullInstruction").classList.toggle("is-hidden", isWhole);
+  if (!isWhole) highlightWasm($("fullInstruction"), text);
 }
 
 function countLabel(values) {

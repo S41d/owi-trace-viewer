@@ -71,7 +71,7 @@ function summarizeCmd(cmd) {
  * the command its matching block_start opened (a module definition, an
  * assertion, ...). Show that instead, as-is: the row/details already
  * mark it as a closing entry via the mirrored chevron icon and the
- * "Block end" step label, so there's no need to also prefix the text.
+ * "End" note, so there's no need to also prefix the text.
  *
  * `full` selects between the trace-row rendering (summarized to one
  * line, since a module definition can span hundreds of lines) and the
@@ -203,6 +203,7 @@ function splitIterations(nodes) {
   if (current.length > 0) {
     iterations.push({
       label: converged ? "After fixpoint" : `Iteration ${iterations.length + 1}`,
+      isAfter: converged,
       nodes: current,
       widen: null,
     });

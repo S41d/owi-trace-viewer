@@ -35,18 +35,22 @@ function showState(index) {
 
   findRow(previouslySelected)?.classList.remove("active");
   findRow(index)?.classList.add("active");
+  markActiveScope();
 
   $("emptyState").classList.add("is-hidden");
   $("details").classList.remove("is-hidden");
 
   const isWast = isWastEvent(state);
 
-  const instructionText = isWast
-    ? wastDisplayCmd(index, state, true)
-    : state.instr;
-  highlightWasm($("instruction"), instructionText);
-  sizeInstructionText($("instruction"), instructionText);
-  $("instrId").textContent = isWast ? `id ${state.id}` : `instr_id ${state.instr_id}`;
+  $("stepNumber").textContent = `#${state.id}`;
+  $("stepNumber").title = `Execution step ${state.id}`;
+  highlightWasm(
+    $("instruction"),
+    isWast ? wastDisplayCmd(index, state) : state.instr,
+  );
+  // Script commands don't have one.
+  $("instrId").textContent = `instr_id ${state.instr_id}`;
+  $("instrId").classList.toggle("is-hidden", isWast);
 
   // A widen event doesn't record its own result, but it can be found
   // elsewhere in the trace (see `widenResult`).
@@ -60,11 +64,11 @@ function showState(index) {
   const note = stateNote(index, hasState);
   // A note about a state that is there goes in the header, where it doesn't
   // push the state down.
-  $("stepLabel").textContent = [getStepLabel(state), hasState && note]
+  $("stepNote").textContent = [boundaryNote(state), hasState && note]
     .filter(Boolean)
     .join(" · ");
   // The whole text, in case it's cut off.
-  $("stepLabel").title = $("stepLabel").textContent;
+  $("stepNote").title = $("stepNote").textContent;
   $("noStateBanner").textContent = note;
   $("noStateBanner").classList.toggle("is-hidden", hasState);
   $("stateSections").classList.toggle("is-hidden", !hasState);
@@ -86,6 +90,10 @@ function showState(index) {
   }
 
   renderCallStack(shownState?.call_stack, diffAgainst?.call_stack);
+  // Once the rest of the header is there, for the room it leaves.
+  renderFullInstruction(
+    isWast ? wastDisplayCmd(index, state, true) : state.instr,
+  );
   renderWarnings(state.warnings);
   renderContext(state.context, diffAgainst?.context);
   renderEvolution(index);
@@ -134,6 +142,16 @@ function loadTrace(parsed) {
   }
 }
 
+/*
+ * Shows which trace is open, in the page and in the browser's tab.
+ */
+function showTraceName(name) {
+  if (!name) return;
+  $("traceName").textContent = name;
+  $("traceName").title = name;
+  document.title = `${name} · Execution Trace`;
+}
+
 $("fileInput").addEventListener("change", async (event) => {
   const file = event.target.files[0];
 
@@ -143,6 +161,7 @@ $("fileInput").addEventListener("change", async (event) => {
 
   try {
     loadTrace(parseTrace(await file.text()));
+    showTraceName(file.name);
   } catch (error) {
     $("traceList").innerHTML = `
       <div class="error">
@@ -329,6 +348,7 @@ const embeddedTrace = $("embedded-trace");
 if (embeddedTrace) {
   try {
     loadTrace(parseTrace(embeddedTrace.textContent));
+    showTraceName(embeddedTrace.dataset.name);
   } catch (error) {
     $("traceList").innerHTML = `
       <div class="error">

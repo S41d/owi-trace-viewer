@@ -25,8 +25,12 @@ tmp_dir="$(mktemp -d)"
 cp "$script_dir/style.css" "$script_dir/app.js" "$tmp_dir/"
 cp -r "$script_dir/js" "$script_dir/deps" "$tmp_dir/"
 
+# The file's name, to show in the viewer; escaped for the attribute it's in.
+name="$(basename -- "$json" \
+  | sed 's/&/\&amp;/g; s/</\&lt;/g; s/>/\&gt;/g; s/"/\&quot;/g')"
+
 {
-  echo '<script type="application/json" id="embedded-trace">'
+  printf '<script type="application/json" id="embedded-trace" data-name="%s">\n' "$name"
   cat "$json"
   echo '</script>'
 } > "$tmp_dir/embedded-trace.html"

@@ -24,7 +24,7 @@
 <body>
   <main class="app">
     <header class="topbar">
-      <h1>Abstract Interpreter Execution Trace</h1>
+      <h1 id="traceName">Abstract Interpreter Execution Trace</h1>
       <div class="topbar-actions">
         <button id="themeToggle" class="theme-toggle" type="button" title="Toggle theme">
           <svg class="theme-icon-sun" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -62,13 +62,19 @@
 
         <div id="details" class="is-hidden">
           <div class="instruction-header">
+            <div class="instruction-line">
+              <span id="stepNumber" class="step-number"></span>
+              <h2 id="instruction" class="language-wasm"></h2>
+              <span id="stepNote" class="step-note"></span>
+            </div>
             <div class="instruction-meta">
-              <div id="stepLabel" class="eyebrow"></div>
               <div id="callStack" class="call-stack is-hidden"></div>
               <div id="instrId" class="instruction-id"></div>
             </div>
-            <h2 id="instruction" class="language-wasm"></h2>
           </div>
+
+          <!-- For one that doesn't fit in the header. -->
+          <pre id="fullInstruction" class="full-instruction language-wasm is-hidden"></pre>
 
           <section id="testResultCard" class="state-card full-width-card is-hidden">
             <h3>Test result</h3>

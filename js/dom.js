@@ -90,27 +90,6 @@ function highlightNow(element) {
   if (!element.querySelector(".token")) Prism.highlightElement(element);
 }
 
-/*
- * The details panel's instruction header shows a wast command's full
- * text (see `wastDisplayCmd`'s `full` mode), which can be a module
- * definition spanning hundreds of lines — far too big to render at the
- * header's normal size without dwarfing the rest of the panel. Scale it
- * down in tiers based on how much text there actually is; a plain
- * instruction never crosses these thresholds and keeps its normal size.
- */
-function sizeInstructionText(element, text) {
-  const lines = text.split("\n").length;
-
-  element.classList.toggle(
-    "is-long-instruction",
-    lines > 3 || text.length > 160,
-  );
-  element.classList.toggle(
-    "is-very-long-instruction",
-    lines > 12 || text.length > 600,
-  );
-}
-
 function escapeHtml(value) {
   return String(value)
     .replaceAll("&", "&amp;")

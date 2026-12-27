@@ -128,7 +128,11 @@ function shownSoFar(blockIndex) {
  */
 function animateBlock(blockIndex, update) {
   const list = $("traceList").getBoundingClientRect();
-  const rowBottom = () => findRow(blockIndex).getBoundingClientRect().bottom;
+  // Of the row's own place, even if it's pinned.
+  const rowBottom = () => {
+    const row = findRow(blockIndex);
+    return rowTop(row) + row.offsetHeight;
+  };
 
   if (!canAnimate() || !findRow(blockIndex) || rowBottom() < list.top) {
     animateList(update);
@@ -648,9 +652,13 @@ function fadeText(element, opacity, offset) {
 
 function isOnScreen({ top, bottom, height }) {
   const panel = $("details").parentElement.getBoundingClientRect();
+  // Stays over the top of the panel.
+  const header = document
+    .querySelector(".instruction-header")
+    .getBoundingClientRect();
   return (
     height > 0 &&
-    top >= Math.max(panel.top, 0) &&
+    top >= Math.max(header.bottom, 0) &&
     bottom <= Math.min(panel.bottom, innerHeight)
   );
 }

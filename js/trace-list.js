@@ -36,12 +36,25 @@ let rowsByIndex = new Map();
 const ROW_GROUP_SIZE = 100;
 
 /*
- * The contents of a block in loop-tab mode: one tab per fixpoint
- * iteration, with only the open iteration's rows below the tab bar.
+ * How many rows can be pinned to the top of the list at once, to leave room
+ * for the others in a deep recursion.
  */
-function LoopTabs(blockNode) {
+const MAX_PINNED_ROWS = 6;
+
+/*
+ * Whether a block's start row stays in view while its contents scroll by.
+ * Only for what tells where execution is, or there would be too many: calls,
+ * loops and script commands, but not `block` or `if`.
+ */
+function isPinnable({ state }) {
+  return isWastEvent(state) || /^((return_)?call|loop)/.test(state.instr);
+}
+
+/*
+ * A loop's iterations, and the position of the one whose tab is open.
+ */
+function loopIterations(blockNode) {
   const blockIndex = blockNode.start.index;
-  const widenCount = blockWidens[blockIndex].length;
   const iterations = splitIterations(blockNode.children);
 
   // The tab holding the selection always wins, so that the selected row
@@ -51,14 +64,40 @@ function LoopTabs(blockNode) {
   );
   const activeTab =
     selectedTab !== -1 ? selectedTab : (activeLoopTabs.get(blockIndex) ?? 0);
+
+  return { iterations, activeTab };
+}
+
+/*
+ * What a loop's start row says about its iterations: which one is open, for
+ * it to stay in view with the row, or else how many there are.
+ */
+function iterationNote(blockNode) {
+  const { index } = blockNode.start;
+  if (!blockWidens[index]) return null;
+
+  const { iterations, activeTab } = loopIterations(blockNode);
+  // Without what comes after the fixpoint, if that has a tab.
+  const count = iterations.filter(({ isAfter }) => !isAfter).length;
+
+  if (tabModeBlocks.has(index) && !collapsedBlocks.has(index)) {
+    const { label, isAfter } = iterations[activeTab];
+    return isAfter ? label : `${label} of ${count}`;
+  }
+  return `${count} iteration${count === 1 ? "" : "s"}`;
+}
+
+/*
+ * The contents of a block in loop-tab mode: one tab per fixpoint
+ * iteration, with only the open iteration's rows below the tab bar.
+ */
+function LoopTabs(blockNode, pins) {
+  const blockIndex = blockNode.start.index;
+  const { iterations, activeTab } = loopIterations(blockNode);
   activeLoopTabs.set(blockIndex, activeTab);
 
   return div(
     { class: "loop-tab-group" },
-    div(
-      { class: "loop-tab-group-header" },
-      `Loop · ${widenCount} iteration${widenCount === 1 ? "" : "s"}`,
-    ),
     div(
       {
         class: "loop-tab-bar",
@@ -71,7 +110,7 @@ function LoopTabs(blockNode) {
     ),
     div(
       { class: "loop-tab-rows" },
-      div({ class: "loop-tab-page" }, Rows(iterations[activeTab].nodes)),
+      div({ class: "loop-tab-page" }, Rows(iterations[activeTab].nodes, pins)),
     ),
   );
 }
@@ -132,6 +171,7 @@ function renderList() {
   // anchored at the same edge regardless of nesting depth, instead of
   // each row separately deciding how wide it needs to be.
   $("traceList").replaceChildren(div({ class: "trace-tree" }, Rows(traceTree)));
+  markActiveScope();
   highlightVisibleRows();
 
   $("stepCount").textContent = `${trace.length} steps`;
@@ -146,15 +186,18 @@ function renderList() {
  * inside the block, then their end row. That wrapper div is what gives us
  * indent guides (via CSS). A collapsed block's is left empty: its rows are
  * only created once it's opened.
+ *
+ * Each block has an element around all of that, which is as far as its start
+ * row stays pinned. `pins` is how many rows around these are.
  */
-function Rows(nodes) {
+function Rows(nodes, pins = 0) {
   // Long lists are split into groups, which the browser can skip as a whole
   // while they're out of view (see `.row-group`).
   if (nodes.length > ROW_GROUP_SIZE) {
     const groups = [];
     for (let i = 0; i < nodes.length; i += ROW_GROUP_SIZE) {
       groups.push(
-        div({ class: "row-group" }, Rows(nodes.slice(i, i + ROW_GROUP_SIZE))),
+        div({ class: "row-group" }, Rows(nodes.slice(i, i + ROW_GROUP_SIZE), pins)),
       );
     }
     return groups;
@@ -164,20 +207,26 @@ function Rows(nodes) {
     if (node.type === "step") return [Row(node.state, node.index)];
 
     const { start, end } = node;
+    const isCollapsed = collapsedBlocks.has(start.index);
+    const isPinned =
+      !isCollapsed && pins < MAX_PINNED_ROWS && isPinnable(start);
+    const innerPins = pins + (isPinned ? 1 : 0);
+
     return [
-      Row(start.state, start.index),
       div(
-        {
-          class: classes(
-            "block-children",
-            collapsedBlocks.has(start.index) && "is-collapsed",
-          ),
-          "data-block-index": start.index,
-        },
-        BlockGuide(start.index),
-        div({ class: "block-children-inner" }, BlockContents(node)),
+        { class: "trace-block" },
+        Row(start.state, start.index, { isPinned, note: iterationNote(node) }),
+        div(
+          {
+            class: classes("block-children", isCollapsed && "is-collapsed"),
+            style: `--pins: ${innerPins}`,
+            "data-block-index": start.index,
+          },
+          BlockGuide(start.index),
+          div({ class: "block-children-inner" }, BlockContents(node, innerPins)),
+        ),
+        end ? Row(end.state, end.index) : null,
       ),
-      ...(end ? [Row(end.state, end.index)] : []),
     ];
   });
 }
@@ -189,23 +238,21 @@ function Rows(nodes) {
 function BlockGuide(blockIndex) {
   return div({
     class: "block-guide",
-    title: "Collapse block",
-    onclick: () => {
-      toggleBlock(blockIndex);
-      // From far down a long block, its start row can be out of view.
-      findRow(blockIndex)?.scrollIntoView({ block: "nearest" });
-      highlightVisibleRows();
-    },
+    title: "Collapse",
+    onclick: () => toggleBlock(blockIndex),
   });
 }
 
-function BlockContents(node) {
+function BlockContents(node, pins) {
   const { index } = node.start;
   if (collapsedBlocks.has(index)) return null;
-  return tabModeBlocks.has(index) ? LoopTabs(node) : Rows(node.children);
+  return tabModeBlocks.has(index) ? LoopTabs(node, pins) : Rows(node.children, pins);
 }
 
-function Row(state, index) {
+/*
+ * `note` is a short text next to the instruction.
+ */
+function Row(state, index, { isPinned = false, note = null } = {}) {
   const isWast = isWastEvent(state);
   const outcome = isWast ? assertOutcome(index, state) : undefined;
 
@@ -219,19 +266,24 @@ function Row(state, index) {
         "trace-row",
         `kind-${state.kind}`,
         index === selected && "active",
+        isPinned && "is-pinned",
       ),
       "data-index": index,
-      onclick: () => selectState(index),
+      onclick: () => {
+        selectState(index);
+        scrollToPinned(index);
+      },
       ondblclick: () => block !== undefined && toggleBlock(block),
     },
     span(
       { class: "row-content" },
-      KindIcon(state.kind, index),
       outcome === "ok" ? TestPassBadge() : null,
       highlightWasmWhenVisible(
         code({ class: "instr" }),
         isWast ? wastDisplayCmd(index, state) : state.instr,
       ),
+      BlockArrow(state, index),
+      note !== null ? span({ class: "row-note" }, note) : null,
       // Badges + the step id are grouped into one sticky trailing element
       // (see .row-end in style.css) so they stay reachable and aligned at
       // the right edge of the visible list regardless of how far a deeply
@@ -256,6 +308,27 @@ function Row(state, index) {
 }
 
 /*
+ * Marks the innermost open block that the selected step is in. A block's
+ * start and end rows count as in it, unless it's closed: there's nothing to
+ * see of it then, so it's the one around.
+ */
+function markActiveScope() {
+  document
+    .querySelector(".trace-block.is-active-scope")
+    ?.classList.remove("is-active-scope");
+
+  if (!trace[selected]) return;
+  const own =
+    trace[selected].kind === "block_start" ? selected : blockEndStart[selected];
+  const scope =
+    own !== undefined && !collapsedBlocks.has(own)
+      ? own
+      : blockAncestors[selected]?.at(-1);
+
+  findRow(scope)?.parentElement.classList.add("is-active-scope");
+}
+
+/*
  * The step number, as in the details panel. Not `instr_id`, which names
  * the instruction in the program and so repeats on every loop iteration.
  */
@@ -263,8 +336,12 @@ function StepId(state) {
   const instrId = isWastEvent(state) ? "" : ` · instr_id ${state.instr_id}`;
   return span(
     { class: "row-step-id", title: `Step ${state.id}${instrId}` },
-    `#${state.id}`,
+    stepIdText(state),
   );
+}
+
+function stepIdText(state) {
+  return `#${state.id}`;
 }
 
 /*
@@ -358,41 +435,35 @@ function KindBadge(state) {
 }
 
 /*
- * Blocks have a CSS-drawn triangle, rotated when expanded and mirrored on
- * the end row, rather than different glyphs (▶/▼/◀), which render at
- * inconsistent sizes/baselines across fonts/platforms.
+ * The arrow after the name of a block's start or end row. It's a CSS-drawn
+ * triangle, rotated when expanded and mirrored on the end row, rather than
+ * different glyphs (▶/▼/◀), which render at inconsistent sizes/baselines
+ * across fonts/platforms.
  */
-function KindIcon(kind, index) {
-  switch (kind) {
-    case "block_start": {
-      const collapsed = collapsedBlocks.has(index);
-      return InnerButton(
-        {
-          class: classes("kind-icon block-start-icon", !collapsed && "is-expanded"),
-          title: collapsed ? "Expand block" : "Collapse block",
-          "aria-expanded": String(!collapsed),
-          onactivate: () => toggleBlock(index),
-        },
-        span({ class: "chevron" }),
-      );
-    }
+function BlockArrow(state, index) {
+  // How much room the step id takes, to stay next to it in a row that's
+  // longer than the list is wide (see style.css).
+  const style = `--id-length: ${stepIdText(state).length}`;
 
-    case "block_end":
-      return span(
-        { class: "kind-icon block-end-icon" },
-        span({ class: "chevron" }),
-      );
-
-    case "join":
-    case "widen":
-      return span(
-        { class: "kind-icon" },
-        span({ class: `kind-dot ${kind}-dot` }),
-      );
-
-    default:
-      return span();
+  if (state.kind === "block_end") {
+    return span(
+      { class: "block-arrow block-end-arrow", style },
+      span({ class: "chevron" }),
+    );
   }
+  if (state.kind !== "block_start") return null;
+
+  const collapsed = collapsedBlocks.has(index);
+  return InnerButton(
+    {
+      class: classes("block-arrow block-start-arrow", !collapsed && "is-expanded"),
+      style,
+      title: collapsed ? "Expand" : "Collapse",
+      "aria-expanded": String(!collapsed),
+      onactivate: () => toggleBlock(index),
+    },
+    span({ class: "chevron" }),
+  );
 }
 
 /*
@@ -406,7 +477,32 @@ function toggleBlock(startIndex) {
     collapsedBlocks.add(startIndex);
   }
 
-  animateBlock(startIndex, renderList);
+  animateBlock(startIndex, () => {
+    renderList();
+    // From far down a long block, its start row is only in view while pinned.
+    findRow(startIndex)?.scrollIntoView({ block: "nearest" });
+    highlightVisibleRows();
+  });
+}
+
+/*
+ * Where a row is in the list, or would be if it weren't pinned.
+ */
+function rowTop(row) {
+  const isPinned = row.classList.contains("is-pinned");
+  return (isPinned ? row.parentElement : row).getBoundingClientRect().top;
+}
+
+/*
+ * Goes to a row's own place, if it's in view only because it's pinned.
+ */
+function scrollToPinned(index) {
+  const row = findRow(index);
+  if (!row || row.getBoundingClientRect().top - rowTop(row) < 1) return;
+  row.parentElement.scrollIntoView({
+    behavior: canAnimate() ? "smooth" : "auto",
+    block: "start",
+  });
 }
 
 /*
@@ -422,7 +518,8 @@ function highlightVisibleRows() {
 }
 
 /*
- * The rows in view, or at most `margin` pixels out of it.
+ * The rows in view, or at most `margin` pixels out of it, after those that
+ * are pinned.
  */
 function visibleRows(margin = 0) {
   const rows = [...rowsByIndex.values()];
@@ -433,7 +530,8 @@ function visibleRows(margin = 0) {
   let end = rows.length;
   while (first < end) {
     const middle = (first + end) >> 1;
-    const isAbove = rows[middle].getBoundingClientRect().bottom < top - margin;
+    const row = rows[middle];
+    const isAbove = rowTop(row) + row.offsetHeight < top - margin;
     if (isAbove) first = middle + 1;
     else end = middle;
   }
@@ -441,12 +539,24 @@ function visibleRows(margin = 0) {
   let last = first;
   while (
     last < rows.length &&
-    rows[last].getBoundingClientRect().top <= bottom + margin
+    rowTop(rows[last]) <= bottom + margin
   ) {
     last++;
   }
 
-  return rows.slice(first, last);
+  // Pinned rows belong to blocks around the first one, or around what comes
+  // right before it, and are out of view themselves.
+  const pinned = rows[first]
+    ? (blockAncestors[rows[first].dataset.index] ?? [])
+        .map(findRow)
+        .filter(
+          (row) =>
+            row?.classList.contains("is-pinned") &&
+            rowTop(row) + row.offsetHeight < top - margin,
+        )
+    : [];
+
+  return [...pinned, ...rows.slice(first, last)];
 }
 
 function findRow(index) {
