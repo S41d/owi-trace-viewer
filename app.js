@@ -41,7 +41,6 @@ function showState(index) {
 
   const isWast = isWastEvent(state);
 
-  $("stepLabel").textContent = getStepLabel(state);
   const instructionText = isWast
     ? wastDisplayCmd(index, state, true)
     : state.instr;
@@ -56,12 +55,18 @@ function showState(index) {
 
   // `null` means the instruction has no successor state at all (it
   // traps, returns, or this path is unreachable): show a single
-  // banner instead of four cards each individually saying so.
+  // banner instead of three cards each individually saying so.
   const hasState = shownState?.stack !== null && shownState?.stack !== undefined;
   const note = stateNote(index, hasState);
+  // A note about a state that is there goes in the header, where it doesn't
+  // push the state down.
+  $("stepLabel").textContent = [getStepLabel(state), hasState && note]
+    .filter(Boolean)
+    .join(" · ");
+  // The whole text, in case it's cut off.
+  $("stepLabel").title = $("stepLabel").textContent;
   $("noStateBanner").textContent = note;
-  $("noStateBanner").classList.toggle("is-hidden", note === "");
-  $("noStateBanner").classList.toggle("has-state", hasState);
+  $("noStateBanner").classList.toggle("is-hidden", hasState);
   $("stateSections").classList.toggle("is-hidden", !hasState);
 
   let diffAgainst = null;
@@ -73,15 +78,14 @@ function showState(index) {
       ...StackValues(shownState.stack, diffAgainst?.stack),
     );
     renderValues("locals", shownState.locals, diffAgainst?.locals);
-    renderValues("callStack", shownState.call_stack, diffAgainst?.call_stack);
     renderValues("globals", shownState.globals, diffAgainst?.globals);
 
     $("stackCount").textContent = countLabel(shownState.stack);
     $("localsCount").textContent = countLabel(shownState.locals);
-    $("callStackCount").textContent = countLabel(shownState.call_stack);
     $("globalsCount").textContent = countLabel(shownState.globals);
   }
 
+  renderCallStack(shownState?.call_stack, diffAgainst?.call_stack);
   renderWarnings(state.warnings);
   renderContext(state.context, diffAgainst?.context);
   renderEvolution(index);

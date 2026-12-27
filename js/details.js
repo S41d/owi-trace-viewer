@@ -45,8 +45,9 @@ function TermName(term, props = {}) {
 }
 
 /*
- * The line above the state cards: what the state is when that isn't
- * obvious (a widen's), or why there isn't one. Empty for a plain step.
+ * What the state is when that isn't obvious (a widen's), shown next to the
+ * step's number, or why there isn't one, shown in its place. Empty for a
+ * plain step.
  */
 function stateNote(index, hasState) {
   const state = trace[index];
@@ -376,6 +377,38 @@ function StateGrid(state, previousState) {
   );
 }
 
+/*
+ * How many functions of a deep call stack are shown on each side of the "…".
+ */
+const CALL_STACK_ENDS = { outer: 1, inner: 3 };
+
+/*
+ * The functions being called, outermost first, in the header. Hidden if
+ * there's no state, or no function.
+ */
+function renderCallStack(callStack, previousCallStack) {
+  const names = (values) => (normalizeValues(values) ?? []).map(({ text }) => text);
+  const frames = names(callStack);
+  const previous = previousCallStack && names(previousCallStack);
+  const { outer, inner } = CALL_STACK_ENDS;
+  const shown =
+    frames.length > outer + inner + 1
+      ? [...frames.slice(0, outer), "…", ...frames.slice(-inner)]
+      : frames;
+
+  const element = $("callStack");
+  element.classList.toggle("is-hidden", frames.length === 0);
+  element.classList.toggle(
+    "changed",
+    Boolean(previous) && previous.join() !== frames.join(),
+  );
+  element.title = `Call stack, ${frames.length} deep: ${frames.join(" › ")}`;
+  element.replaceChildren(
+    span({ class: "call-stack-label" }, "call stack"),
+    ` ${shown.join(" › ")}`,
+  );
+}
+
 function getStepLabel(state) {
   switch (state.kind) {
     case "block_start":
@@ -460,7 +493,7 @@ function Value({ key, text, term }, change) {
     },
     // An entry from a printed map (`globals`) is bound to an index the
     // trace names explicitly, so show it; a purely positional value
-    // (`stack`, `call_stack`) has no such name.
+    // (`stack`) has no such name.
     key !== null ? span({ class: "value-key" }, key) : null,
     span({ class: "value-text" }, text),
     term !== null ? TermName(term) : null,

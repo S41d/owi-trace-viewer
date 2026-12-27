@@ -62,11 +62,12 @@
 
         <div id="details" class="is-hidden">
           <div class="instruction-header">
-            <div>
+            <div class="instruction-meta">
               <div id="stepLabel" class="eyebrow"></div>
-              <h2 id="instruction" class="language-wasm"></h2>
+              <div id="callStack" class="call-stack is-hidden"></div>
+              <div id="instrId" class="instruction-id"></div>
             </div>
-            <div id="instrId" class="instruction-id"></div>
+            <h2 id="instruction" class="language-wasm"></h2>
           </div>
 
           <section id="testResultCard" class="state-card full-width-card is-hidden">
@@ -74,21 +75,32 @@
             <div id="testResult" class="values"></div>
           </section>
 
+          <!-- The state always comes first, for it to stay put from one step to
+               the next. The cards below come and go. -->
+          <div id="noStateBanner" class="no-state-banner is-hidden"></div>
+
+          <div id="stateSections">
+            <div class="state-grid">
+              <section class="state-card">
+                <h3>Stack <span id="stackCount"></span></h3>
+                <div id="stack" class="values"></div>
+              </section>
+
+              <section class="state-card locals-card">
+                <h3>Locals <span id="localsCount"></span></h3>
+                <div id="locals" class="values"></div>
+              </section>
+
+              <section class="state-card">
+                <h3>Globals <span id="globalsCount"></span></h3>
+                <div id="globals" class="values"></div>
+              </section>
+            </div>
+          </div>
+
           <section id="warningsCard" class="state-card full-width-card warnings-card is-hidden">
             <h3>Warnings <span id="warningsCount"></span></h3>
             <div id="warnings" class="values"></div>
-          </section>
-
-          <section id="contextCard" class="state-card full-width-card is-hidden">
-            <h3>
-              <span class="card-title">Context <span id="contextId"></span></span>
-              <span id="contextLegend" class="context-legend" title="Point at a value to see what it depends on, what uses it and which instructions changed it">
-                <span class="legend-dependency">depends on</span>
-                <span class="legend-user">used by</span>
-                <span class="legend-changed">changed by</span>
-              </span>
-            </h3>
-            <div id="context" class="context-value"></div>
           </section>
 
           <section id="evolutionCard" class="state-card full-width-card is-hidden">
@@ -98,35 +110,6 @@
             </h3>
             <div id="evolution"></div>
           </section>
-
-          <div id="noStateBanner" class="no-state-banner is-hidden">
-              Empty state
-          </div>
-
-          <div id="stateSections">
-            <div class="state-grid">
-               <section class="state-card">
-                 <h3>Stack <span id="stackCount"></span></h3>
-                 <div id="stack" class="values"></div>
-               </section>
-
-              <section class="state-card">
-                <h3>Locals <span id="localsCount"></span></h3>
-                <div id="locals" class="values"></div>
-              </section>
-
-              <section class="state-card">
-                <h3>Call stack <span id="callStackCount"></span></h3>
-                <div id="callStack" class="values"></div>
-              </section>
-
-              <section class="state-card">
-                <h3>Globals <span id="globalsCount"></span></h3>
-                <div id="globals" class="values"></div>
-              </section>
-
-            </div>
-          </div>
 
           <section id="mergeInputsCard" class="state-card full-width-card is-hidden">
             <h3>
@@ -139,6 +122,18 @@
           <section id="jumpTargetsCard" class="state-card full-width-card is-hidden">
             <h3>Jump targets <span id="jumpTargetsCount"></span></h3>
             <div id="jumpTargets" class="jump-targets-list"></div>
+          </section>
+
+          <section id="contextCard" class="state-card full-width-card is-hidden">
+            <h3>
+              <span class="card-title">Context <span id="contextId"></span></span>
+              <span id="contextLegend" class="context-legend" title="Point at a value to see what it depends on, what uses it and which instructions changed it">
+                <span class="legend-dependency">depends on</span>
+                <span class="legend-user">used by</span>
+                <span class="legend-changed">changed by</span>
+              </span>
+            </h3>
+            <div id="context" class="context-value"></div>
           </section>
         </div>
       </section>

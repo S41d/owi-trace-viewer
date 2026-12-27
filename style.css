@@ -491,19 +491,22 @@ p {
      * (many locals/jump targets) from growing past the fixed .layout
      * height and forcing the page itself to scroll. */
     overflow-y: auto;
+    /* Keeps the cards as wide whether or not a step's details need to scroll. */
+    scrollbar-gutter: stable;
 }
 
 .instruction-header {
-    display: flex;
-    align-items: flex-start;
-    justify-content: space-between;
-    gap: 20px;
     padding-bottom: 18px;
     border-bottom: 0;
 }
 
+/* Cut off rather than wrapped, which would push the state down. */
 .eyebrow {
-    margin-bottom: 8px;
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
     color: var(--text-muted);
     font-size: 13px;
     font-weight: 400;
@@ -532,7 +535,15 @@ p {
     font-size: 12px;
 }
 
-.instruction-id {
+.instruction-meta {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-bottom: 8px;
+}
+
+.instruction-id,
+.call-stack {
     flex: none;
     padding: 5px 11px;
     border: 0;
@@ -542,8 +553,22 @@ p {
     background: var(--button);
 }
 
+.call-stack {
+    color: var(--text);
+}
+
+.call-stack-label {
+    color: var(--text-muted);
+}
+
+/* The step called a function or returned from one. */
+.call-stack.changed {
+    outline: 1px solid var(--amber);
+    background: var(--amber-wash);
+}
+
 .no-state-banner {
-    margin-top: 22px;
+    margin-top: 4px;
     padding: 20px;
     border: 1px dotted var(--border-strong);
     border-radius: 9px;
@@ -554,18 +579,8 @@ p {
     line-height: 1.5;
 }
 
-/* Introduces the state below it, rather than standing in for one. */
-.no-state-banner.has-state {
-    margin-bottom: 14px;
-    padding: 0;
-    border: 0;
-    background: transparent;
-    color: var(--text-muted);
-    font-style: normal;
-}
-
-/* Four equal cards: two by two, or in one row when the panel is wide enough
- * for the values to stay readable. */
+/* Locals get twice the room of the others: there are more of them, and their
+ * values are longer. In a narrower panel they have a row of their own. */
 #stateSections {
     container-type: inline-size;
 }
@@ -574,18 +589,31 @@ p {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 14px;
-    margin-top: 22px;
+    margin-top: 4px;
 }
 
-@container (min-width: 860px) {
+.locals-card {
+    grid-row: 2;
+    grid-column: 1 / -1;
+}
+
+@container (min-width: 600px) {
     .state-grid {
-        grid-template-columns: repeat(4, minmax(0, 1fr));
+        grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) minmax(0, 1fr);
+    }
+
+    .locals-card {
+        grid-area: auto;
     }
 }
 
 @container (max-width: 380px) {
     .state-grid {
         grid-template-columns: minmax(0, 1fr);
+    }
+
+    .locals-card {
+        grid-area: auto;
     }
 }
 
@@ -610,7 +638,7 @@ p {
 /*
  * Jump targets: each entry is collapsed by default and expands into
  * a per-target-state breakdown (mirroring the main Stack / Locals /
- * Call stack / Globals cards) rather than a raw dumped string.
+ * Globals cards) rather than a raw dumped string.
  */
 
 .jump-targets-list {
@@ -1171,7 +1199,7 @@ p {
 }
 
 /*
- * Empty state inside Stack / Locals / Call Stack.
+ * Empty state inside Stack / Locals / Globals.
  */
 
 .empty-value {
