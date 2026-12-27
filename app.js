@@ -22,13 +22,13 @@ let activeLoopTabs = new Map();
 
 /*
  * Map of trace index -> array of ancestor block_start indices,
- * rebuilt every time we render the list (see buildTree).
+ * rebuilt when a trace is loaded (see buildTree).
  */
 let blockAncestors = {};
 
 /*
  * Map of block_end trace index -> the index of the block_start it
- * closes, rebuilt every time we render the list (see buildTree). A
+ * closes, rebuilt when a trace is loaded (see buildTree). A
  * wast block_end's own `cmd` is always "" (see abstract_trace.ml), so
  * this is how we find out what block is actually ending.
  */
@@ -36,8 +36,8 @@ let blockEndStart = {};
 
 /*
  * Map of block_start trace index -> indices of the widen events directly
- * inside that block, one per completed loop iteration. Rebuilt every time
- * we render the list (see buildTree).
+ * inside that block, one per completed loop iteration. Rebuilt when a
+ * trace is loaded (see buildTree).
  */
 let blockWidens = {};
 
@@ -45,6 +45,28 @@ let blockWidens = {};
  * Whether the value evolution table also lists values that never change.
  */
 let showUnchangedValues = false;
+
+/*
+ * Traces with more events than this are shown without syntax highlighting.
+ */
+const LONG_TRACE_LENGTH = 100000;
+
+/*
+ * Longer lists of rows are split into groups of this size, which are only
+ * laid out when in view (see `.row-group`).
+ */
+const ROW_GROUP_SIZE = 100;
+
+/*
+ * The trace as nested blocks (see buildTree). It only depends on the trace,
+ * so it's built once, when one is loaded.
+ */
+let traceTree = [];
+
+/*
+ * Map of trace index -> its row, for the rows currently in the list.
+ */
+let rowsByIndex = new Map();
 
 /*
  * Map of term name -> how that term was computed, `{ parts, operands }`
@@ -97,11 +119,42 @@ Prism.hooks.add("wrap", (env) => {
  * and Prism.highlightElement always re-tokenizes from textContent.
  */
 function highlightWasm(element, text) {
-  element.textContent = text;
-  element.classList.add("language-wasm");
-  Prism.highlightElement(element);
+  setWasmText(element, text);
+  if (!isLongTrace()) Prism.highlightElement(element);
   return element;
 }
+
+/*
+ * The same, but only highlighting once the element is scrolled into view:
+ * most rows of a trace never are. The text is there from the start, with
+ * the same font, so nothing moves when the colors arrive.
+ */
+function highlightWasmWhenVisible(element, text) {
+  setWasmText(element, text);
+  if (!isLongTrace()) visibilityObserver.observe(element);
+  return element;
+}
+
+function setWasmText(element, text) {
+  element.textContent = text;
+  element.classList.add("language-wasm");
+}
+
+function isLongTrace() {
+  return trace.length > LONG_TRACE_LENGTH;
+}
+
+const visibilityObserver = new IntersectionObserver(
+  (entries) => {
+    entries.forEach(({ isIntersecting, target }) => {
+      if (!isIntersecting) return;
+      visibilityObserver.unobserve(target);
+      Prism.highlightElement(target);
+    });
+  },
+  // Slightly ahead of the visible area, so scrolling doesn't show it happen.
+  { root: $("traceList"), rootMargin: "300px" },
+);
 
 /*
  * The details panel's instruction header shows a wast command's full
@@ -581,6 +634,8 @@ function toggleLoopTabs(blockIndex) {
 
 function renderList() {
   const list = $("traceList");
+  visibilityObserver.disconnect();
+  rowsByIndex = new Map();
   list.innerHTML = "";
 
   // A single wrapper around the whole tree (rather than rendering rows
@@ -591,20 +646,34 @@ function renderList() {
   // anchored at the same edge regardless of nesting depth, instead of
   // each row separately deciding how wide it needs to be.
   const tree = el("div", "trace-tree");
-  renderNodes(buildTree(trace), tree);
+  renderNodes(traceTree, tree);
   list.appendChild(tree);
 
   $("stepCount").textContent = `${trace.length} steps`;
+  $("stepCount").title = isLongTrace()
+    ? `Syntax highlighting is off for traces over ${LONG_TRACE_LENGTH} steps`
+    : "";
 }
 
 /*
  * Render a list of tree nodes into `container`. Blocks render their
  * start row, then a dedicated <div class="block-children"> holding
  * (recursively) everything inside the block, then their end row. That
- * wrapper div is what gives us indent guides (via CSS) and lets us
- * show/hide a block's contents by toggling its "is-collapsed" class.
+ * wrapper div is what gives us indent guides (via CSS). A collapsed
+ * block's is left empty: its rows are only created once it's opened.
  */
 function renderNodes(nodes, container) {
+  // Long lists are split into groups, which the browser can skip as a whole
+  // while they're out of view (see `.row-group`).
+  if (nodes.length > ROW_GROUP_SIZE) {
+    for (let i = 0; i < nodes.length; i += ROW_GROUP_SIZE) {
+      const group = el("div", "row-group");
+      renderNodes(nodes.slice(i, i + ROW_GROUP_SIZE), group);
+      container.appendChild(group);
+    }
+    return;
+  }
+
   nodes.forEach((node) => {
     if (node.type === "step") {
       container.appendChild(renderRow(node.state, node.index));
@@ -621,7 +690,12 @@ function renderNodes(nodes, container) {
     const childrenInner = el("div", "block-children-inner");
     childrenWrap.dataset.blockIndex = node.start.index;
 
-    if (tabModeBlocks.has(node.start.index) && renderLoopTabs(node, childrenInner)) {
+    if (collapsed) {
+      // Not rendered until it's opened, which renders the list again.
+    } else if (
+      tabModeBlocks.has(node.start.index) &&
+      renderLoopTabs(node, childrenInner)
+    ) {
       // loop-tab mode: only the open iteration was rendered
     } else {
       renderNodes(node.children, childrenInner);
@@ -641,6 +715,7 @@ function renderRow(state, index, blockNode) {
     `trace-row kind-${state.kind} ${index === selected ? "active" : ""}`,
   );
   button.dataset.index = index;
+  rowsByIndex.set(index, button);
 
   const content = el("span", "row-content");
   content.appendChild(getKindIcon(state.kind, blockNode));
@@ -658,7 +733,7 @@ function renderRow(state, index, blockNode) {
     }
 
     content.appendChild(
-      highlightWasm(el("code", "instr"), wastDisplayCmd(index, state)),
+      highlightWasmWhenVisible(el("code", "instr"), wastDisplayCmd(index, state)),
     );
 
     if (outcome !== undefined && outcome !== "ok") {
@@ -666,7 +741,7 @@ function renderRow(state, index, blockNode) {
     }
 
   } else {
-    content.appendChild(highlightWasm(el("code", "instr"), state.instr));
+    content.appendChild(highlightWasmWhenVisible(el("code", "instr"), state.instr));
 
     if (state.kind === "join" || state.kind === "widen") {
       rowEnd.appendChild(getKindBadge(state));
@@ -1204,10 +1279,11 @@ function stateNote(index, hasState) {
 }
 
 function findRow(index) {
-  return document.querySelector(`.trace-row[data-index="${index}"]`);
+  return rowsByIndex.get(index);
 }
 
 function selectState(index) {
+  const previouslySelected = selected;
   selected = index;
 
   const state = trace[index];
@@ -1219,17 +1295,15 @@ function selectState(index) {
 
   ancestors.forEach((a) => collapsedBlocks.delete(a));
 
-  // A row in a loop iteration whose tab isn't open doesn't exist in the
-  // DOM; re-rendering opens the right tab. Otherwise leave the rows alone,
+  // A row in a collapsed block, or in a loop iteration whose tab isn't open,
+  // doesn't exist in the DOM; re-rendering opens the right tab. Otherwise leave the rows alone,
   // since replacing them mid-double-click would swallow the dblclick.
   if (wasHidden || !findRow(index)) {
     renderList();
   }
 
-  // Match on the trace index, not on position: tab mode leaves rows out.
-  document.querySelectorAll(".trace-row").forEach((row) => {
-    row.classList.toggle("active", Number(row.dataset.index) === index);
-  });
+  findRow(previouslySelected)?.classList.remove("active");
+  findRow(index)?.classList.add("active");
 
   $("emptyState").classList.add("is-hidden");
   $("details").classList.remove("is-hidden");
@@ -2114,6 +2188,7 @@ function loadTrace(parsed) {
   }
 
   trace = events;
+  traceTree = buildTree(trace);
   selected = 0;
   tabModeBlocks = new Set();
   activeLoopTabs = new Map();

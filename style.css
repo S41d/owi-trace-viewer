@@ -335,6 +335,13 @@ h1 {
     min-width: 100%;
 }
 
+/* Skips layout and painting for the parts of a long list that are scrolled
+ * out of view. The height is that of 100 rows, until the real one is known. */
+.row-group {
+    content-visibility: auto;
+    contain-intrinsic-size: auto none auto 3600px;
+}
+
 .row-content {
     display: flex;
     align-items: center;
