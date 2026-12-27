@@ -56,7 +56,7 @@
             <span class="legend-scope" title="The innermost scope the selected step is in">current scope</span>
             <span class="legend-jump" title="Where the selected branch or return can jump to">jump target</span>
             <span class="legend-join" title="Branches merging back together">join</span>
-            <span class="legend-widen" title="The end of a loop iteration">widen</span>
+            <span class="legend-widen" title="The end of a loop iteration, where the analysis widens the state and checks if it still changes">fixpoint step</span>
             <span class="legend-warning" title="The interpreter raised a warning on this instruction"><i class="warning-icon"></i>warning</span>
           </div>
           <div class="trace-legend-items for-value">
@@ -81,6 +81,7 @@
           <div class="instruction-header">
             <div class="instruction-line">
               <span id="stepNumber" class="step-number"></span>
+              <span id="stepEvent" class="is-hidden"></span>
               <h2 id="instruction" class="language-wasm"></h2>
               <span id="stepNote" class="step-note"></span>
             </div>
@@ -137,7 +138,6 @@
           <section id="mergeInputsCard" class="state-card full-width-card is-hidden">
             <h3>
               <span id="mergeInputsTitle" class="card-title">Inputs</span>
-              <span id="mergeInputsConverged" class="badge"></span>
             </h3>
             <div id="mergeInputs"></div>
           </section>

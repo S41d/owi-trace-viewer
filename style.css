@@ -908,17 +908,6 @@ p {
     background: var(--green-wash);
 }
 
-.badge-join {
-    color: var(--join);
-    background: var(--join-wash);
-}
-
-.badge-widen,
-.badge-iterating {
-    color: var(--amber);
-    background: var(--amber-wash);
-}
-
 .badge-fail {
     color: var(--error-text);
     background: var(--error-bg);
@@ -1236,7 +1225,7 @@ p {
 /*
  * "join" (branches merging back together) and "widen" (a loop
  * fixpoint iteration) rows are otherwise indistinguishable from a
- * plain step, so they get their own tinted background plus the badge
+ * plain step, so they get their own tinted background plus the label
  * defined below.
  */
 
@@ -1246,6 +1235,76 @@ p {
 
 .trace-row.kind-widen {
     --row-fill: var(--amber-wash);
+}
+
+/* What the analysis does in between instructions: set in the interface's own
+ * font, with a line across the row, like a divider rather than code. */
+.kind-join {
+    --event: var(--join);
+}
+
+.kind-widen {
+    --event: var(--amber);
+}
+
+.kind-widen.is-converged {
+    --event: var(--green);
+}
+
+.event-label {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    gap: 6px;
+    color: var(--event);
+    font-size: 12px;
+    font-weight: 700;
+}
+
+.event-symbol {
+    width: 14px;
+    font: 700 14px/1 var(--mono);
+    text-align: center;
+}
+
+.trace-row.is-event .instr.language-wasm,
+.instruction-header h2.is-secondary {
+    color: var(--text-muted);
+    font-size: 11px;
+    font-weight: 400;
+}
+
+.trace-row.is-event .token,
+.instruction-header .is-secondary .token {
+    color: inherit;
+}
+
+.trace-row.is-event .row-content::after {
+    content: "";
+    flex: 1;
+    order: 1;
+    min-width: 12px;
+    margin-left: 4px;
+    border-top: 1px dashed var(--event);
+    opacity: 0.6;
+}
+
+.trace-row.is-event .row-end {
+    order: 2;
+    margin-left: 0;
+}
+
+.instruction-header .event-label {
+    font-size: 17px;
+}
+
+.instruction-header .event-symbol {
+    width: auto;
+    font-size: 18px;
+}
+
+.instruction-header h2.is-secondary {
+    font-size: 13px;
 }
 
 /* The selected row, over any tint of its own. */

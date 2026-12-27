@@ -61,7 +61,7 @@ function stateNote(index, hasState) {
   if (state.kind === "widen") {
     if (!hasState) return "The trace doesn't record the state after this widen.";
     if (state.converged === true) {
-      return "Fixpoint reached: this iteration added nothing new, so the loop stops here.";
+      return "This iteration added nothing new, so the loop stops here.";
     }
     const iteration = loopWidensFor(index).indexOf(index) + 1;
     return `State after widening, which iteration ${iteration + 1} starts from.`;
@@ -246,17 +246,15 @@ function describeMergeInput(state, index, name) {
  * `inputs` is populated for "join" (branches merging back together,
  * e.g. after an if/else) and "widen" (one loop fixpoint iteration)
  * steps: the named states that were combined to produce this step's
- * resulting state, which is compared with them. Hidden entirely for every other kind. For "widen"
- * steps, `converged` additionally says whether this iteration reached
- * the fixpoint (the loop is about to exit) or will run another lap.
+ * resulting state, which is compared with them. Hidden entirely for
+ * every other kind.
  */
 function renderMergeInputs(state, index) {
   const isWiden = state.kind === "widen";
 
-  $("mergeInputsTitle").textContent = isWiden ? "Widening" : "Join";
-  $("mergeInputsConverged").replaceWith(
-    ConvergedBadge(isWiden ? state.converged : undefined),
-  );
+  $("mergeInputsTitle").textContent = isAnalysisEvent(state)
+    ? eventName(state)
+    : "";
 
   if (!state.inputs || state.inputs.length === 0) {
     fillCard("mergeInputs", null);
@@ -286,18 +284,6 @@ function renderMergeInputs(state, index) {
       ].filter(Boolean),
       isSequence: isWiden,
     }),
-  );
-}
-
-/*
- * Empty unless `converged` says one way or the other.
- */
-function ConvergedBadge(converged) {
-  const text = { true: "converged", false: "iterating" }[converged];
-
-  return span(
-    { id: "mergeInputsConverged", class: classes("badge", text && `badge-${text}`) },
-    text,
   );
 }
 

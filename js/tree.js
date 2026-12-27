@@ -51,6 +51,28 @@ function isWastEvent(state) {
 }
 
 /*
+ * The steps that the analysis adds between instructions: their `instr` is
+ * only the one they belong to.
+ */
+const ANALYSIS_EVENTS = {
+  join: { symbol: "⊔", name: "Join" },
+  widen: { symbol: "∇", name: "Fixpoint step" },
+};
+
+/*
+ * What to call one of them. A widen is named after what it's for, looking for
+ * the loop's fixpoint, and says if it's the one that got there.
+ */
+function eventName({ kind, converged }) {
+  if (kind === "widen" && converged === true) return "Fixpoint reached";
+  return ANALYSIS_EVENTS[kind].name;
+}
+
+function isAnalysisEvent({ kind }) {
+  return Object.hasOwn(ANALYSIS_EVENTS, kind);
+}
+
+/*
  * Whether a wast `cmd` is an assertion (`assert_return`, `assert_trap`,
  * ...) as opposed to a non-test command (a module definition, `register`,
  * a bare `invoke`, ...). Only assertions ever get a meaningful `test_res`

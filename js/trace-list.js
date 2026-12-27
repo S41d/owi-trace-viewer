@@ -121,10 +121,7 @@ function LoopTab({ label, nodes, widen }, isActive) {
   const first = nodes[0].type === "step" ? nodes[0].index : nodes[0].start.index;
   const target = widen ? widen.index : first;
 
-  const status = { true: "converged", false: "iterating" };
-  const title = widen
-    ? `${status[widen.state.converged] ?? "widen"} · step #${widen.state.id}`
-    : "";
+  const title = widen ? `${eventName(widen.state)} · #${widen.state.id}` : "";
 
   return button(
     {
@@ -266,6 +263,8 @@ function Row(state, index, { isPinned = false, note = null } = {}) {
       class: classes(
         "trace-row",
         `kind-${state.kind}`,
+        isAnalysisEvent(state) && "is-event",
+        state.converged === true && "is-converged",
         index === selected && "active",
         isPinned && "is-pinned",
       ),
@@ -278,6 +277,7 @@ function Row(state, index, { isPinned = false, note = null } = {}) {
     },
     span(
       { class: "row-content" },
+      isAnalysisEvent(state) ? EventLabel(state) : null,
       outcome === "ok" ? TestPassBadge() : null,
       highlightWasmWhenVisible(
         code({ class: "instr" }),
@@ -295,7 +295,6 @@ function Row(state, index, { isPinned = false, note = null } = {}) {
         outcome !== undefined && outcome !== "ok"
           ? TestResultBadge(outcome)
           : null,
-        state.kind === "join" || state.kind === "widen" ? KindBadge(state) : null,
         !isWast && state.warnings?.length > 0
           ? WarningBadge(state.warnings)
           : null,
@@ -440,23 +439,18 @@ function WarningBadge(warnings) {
 }
 
 /*
- * A short badge next to the instruction text for "join" (branches
- * merging back together) and "widen" (a loop fixpoint iteration) rows
- * — the two abstract-interpreter-specific events that would otherwise
- * be indistinguishable from a plain step at a glance.
+ * The name of a "join" (branches merging back together) or "widen" (the end
+ * of a loop's fixpoint iteration) row. These are steps of the analysis, not
+ * instructions, so they don't look like code: they start with the operator's
+ * usual symbol and name, and the instruction they belong to comes second.
  */
-function KindBadge(state) {
-  let text = "join";
-  if (state.kind === "widen") {
-    text =
-      state.converged === true
-        ? "widen · converged"
-        : state.converged === false
-          ? "widen · iterating"
-          : "widen";
-  }
-
-  return span({ class: `badge row-badge badge-${state.kind}` }, text);
+function EventLabel(state) {
+  const { symbol } = ANALYSIS_EVENTS[state.kind];
+  return span(
+    { class: "event-label" },
+    span({ class: "event-symbol", "aria-hidden": "true" }, symbol),
+    eventName(state),
+  );
 }
 
 /*

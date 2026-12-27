@@ -44,6 +44,12 @@ function showState(index) {
 
   $("stepNumber").textContent = `#${state.id}`;
   $("stepNumber").title = `Execution step ${state.id}`;
+  const isEvent = isAnalysisEvent(state);
+  $("stepEvent").replaceChildren(...(isEvent ? [EventLabel(state)] : []));
+  $("stepEvent").className = isEvent
+    ? classes(`kind-${state.kind}`, state.converged === true && "is-converged")
+    : "is-hidden";
+  $("instruction").classList.toggle("is-secondary", isEvent);
   highlightWasm(
     $("instruction"),
     isWast ? wastDisplayCmd(index, state) : state.instr,
