@@ -46,8 +46,8 @@ function collectValueRows(states) {
  * The table, with only the rows that differ unless `showSame` (a VanJS
  * state) is set, and what toggles it.
  *
- * `columns` are `{ header, isCurrent }`, `isCurrent` being the one that the
- * state cards show. With `isSequence`, each column comes after the one
+ * `columns` are `{ header, isCurrent }`, `isCurrent` being the one that is
+ * selected, if they can be. With `isSequence`, each column comes after the one
  * before it, so what changed in between is marked; otherwise they're
  * alternatives. `sameNote` says that nothing differs.
  */
@@ -132,8 +132,8 @@ function SameToggle({ count, isSequence, showSame }) {
 const showSameValues = van.state(false);
 
 /*
- * Compares states that belong to a step: `{ label, title, state, isCurrent }`
- * each, with a `null` state for one that can't be reached.
+ * Compares states that belong to a step: `{ label, title, state }` each,
+ * with a `null` state for one that can't be reached.
  */
 function StateComparison({ states, isSequence = false }) {
   const rows = collectValueRows(states.map(({ state }) => state));
@@ -143,8 +143,7 @@ function StateComparison({ states, isSequence = false }) {
   const isAlone = reachableCount < 2;
 
   return ValueTable({
-    columns: states.map(({ label, title = "", state, isCurrent = false }) => ({
-      isCurrent,
+    columns: states.map(({ label, title = "", state }) => ({
       header: [
         span({ title }, label),
         state ? null : span({ class: "badge badge-unreachable" }, "unreachable"),

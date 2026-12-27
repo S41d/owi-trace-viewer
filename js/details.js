@@ -279,7 +279,6 @@ function renderMergeInputs(state, index) {
           label: isWiden ? "After widening" : "Joined",
           title: "The state shown above",
           state: result?.stack ? result : null,
-          isCurrent: true,
         },
       ].filter(Boolean),
       isSequence: isWiden,
