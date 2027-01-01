@@ -347,9 +347,14 @@ document.addEventListener("keydown", (event) => {
   event.preventDefault();
 
   if (nextIndex !== selected) {
+    // A row that was clicked has the focus: it goes along, or that row would
+    // now be outlined.
+    const isRowFocused = document.activeElement?.closest(".trace-row") != null;
     selectState(nextIndex);
 
-    scrollToRow(findRow(nextIndex), { behavior: "smooth" });
+    const row = findRow(nextIndex);
+    if (isRowFocused) row?.focus({ preventScroll: true });
+    scrollToRow(row, { behavior: "smooth" });
   }
 });
 

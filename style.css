@@ -1308,6 +1308,22 @@ p {
     font-size: 13px;
 }
 
+/* Inside the row, as the rows around would cover some of it, and over what's in
+ * it, which has a background of its own. Not on the selected row, which is clear
+ * enough as it is. */
+.trace-row:focus-visible {
+    outline: none;
+}
+
+.trace-row:focus-visible:not(.active)::after {
+    content: "";
+    position: absolute;
+    z-index: 1;
+    inset: 0;
+    border: 2px solid var(--accent);
+    pointer-events: none;
+}
+
 /* The selected row, over any tint of its own. */
 .trace-row.active {
     --row-fill: var(--surface-active);
