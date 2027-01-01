@@ -132,7 +132,7 @@ function LoopTab({ label, nodes, widen }, isActive) {
       "data-index": target,
       onclick: () => {
         selectState(target);
-        // Switching tabs re-renders the list; keep keyboard focus here.
+        // That creates the tabs again; keep keyboard focus here.
         document
           .querySelector(`.loop-tab[data-index="${target}"]`)
           ?.focus({ preventScroll: true });
@@ -153,20 +153,18 @@ function toggleLoopTabs(blockIndex) {
     // Only make sense if the block is expanded.
     collapsedBlocks.delete(blockIndex);
   }
-  animateList(renderList);
+  animateList(() => updateBlock(blockIndex));
 }
 
+/*
+ * Creates the whole list. Only for another trace: what changes in it later is
+ * updated in place (see `updateBlock`).
+ */
 function renderList() {
   visibilityObserver.disconnect();
   rowsByIndex = new Map();
 
-  // A single wrapper around the whole tree (rather than rendering rows
-  // straight into `#traceList`) so its width can intrinsically size to
-  // whatever the deepest/longest row actually needs (see `.trace-tree`
-  // in style.css). Every row's own `width: 100%` then cascades down
-  // from that, which is what keeps each row's right-aligned badges/id
-  // anchored at the same edge regardless of nesting depth, instead of
-  // each row separately deciding how wide it needs to be.
+  // A single wrapper around the whole tree, which `animateBlock` can move.
   $("traceList").replaceChildren(div({ class: "trace-tree" }, Rows(traceTree)));
   markScopes();
   highlightVisibleRows();
@@ -205,29 +203,145 @@ function Rows(nodes, pins = 0) {
     if (node.type === "step") return [Row(node.state, node.index)];
 
     const { start, end } = node;
-    const isCollapsed = collapsedBlocks.has(start.index);
-    const isPinned =
-      !isCollapsed && pins < MAX_PINNED_ROWS && isPinnable(start);
-    const innerPins = pins + (isPinned ? 1 : 0);
-
     return [
       div(
         { class: "trace-block" },
-        Row(start.state, start.index, { isPinned, note: iterationNote(node) }),
-        div(
-          {
-            class: classes("block-children", isCollapsed && "is-collapsed"),
-            style: `--pins: ${innerPins}`,
-            "data-block-index": start.index,
-          },
-          BlockGuide(start.index),
-          div({ class: "block-children-inner" }, BlockContents(node, innerPins)),
-        ),
+        Row(start.state, start.index, {
+          isPinned: isBlockPinned(node, pins),
+          note: iterationNote(node),
+        }),
+        BlockChildren(node, pins),
         end ? Row(end.state, end.index) : null,
       ),
     ];
   });
 }
+
+function isBlockPinned({ start }, pins) {
+  return (
+    !collapsedBlocks.has(start.index) && pins < MAX_PINNED_ROWS && isPinnable(start)
+  );
+}
+
+/*
+ * What's between a block's start and end rows.
+ */
+function BlockChildren(node, pins) {
+  const { index } = node.start;
+  const innerPins = pins + (isBlockPinned(node, pins) ? 1 : 0);
+
+  return div(
+    {
+      class: classes("block-children", collapsedBlocks.has(index) && "is-collapsed"),
+      style: `--pins: ${innerPins}`,
+      "data-block-index": index,
+    },
+    BlockGuide(index),
+    div({ class: "block-children-inner" }, BlockContents(node, innerPins)),
+  );
+}
+
+/*
+ * Shows a block as it is now, after it was opened or closed or went to another
+ * iteration. Only its own contents are created again. All the other rows stay,
+ * along with whatever they're in the middle of.
+ */
+function updateBlock(blockIndex) {
+  const row = findRow(blockIndex);
+  const node = blockNodes[blockIndex];
+  const around = row.parentElement.closest(".block-children");
+  const pins = Number(around?.style.getPropertyValue("--pins") ?? 0);
+
+  keepScrollPosition();
+  keepWidth();
+
+  // The rows stay in order in the map, which `visibleRows` counts on.
+  const end = blockStartEnd[blockIndex] ?? trace.length;
+  const before = [];
+  const after = [];
+  rowsByIndex.forEach((other, index) => {
+    if (index <= blockIndex) before.push([index, other]);
+    else if (index >= end) after.push([index, other]);
+    else visibilityObserver.unobserve(other.querySelector(".instr"));
+  });
+  rowsByIndex = new Map(before);
+  row.nextElementSibling.replaceWith(BlockChildren(node, pins));
+  after.forEach(([index, other]) => rowsByIndex.set(index, other));
+
+  updateStartRow(row, node, pins);
+  markScopes();
+  highlightVisibleRows();
+}
+
+/*
+ * What a block's start row shows about the block, which is all that changes in
+ * it.
+ */
+function updateStartRow(row, node, pins) {
+  const { index } = node.start;
+  const isOpen = !collapsedBlocks.has(index);
+  row.classList.toggle("is-pinned", isBlockPinned(node, pins));
+
+  const arrow = row.querySelector(".block-start-arrow");
+  arrow.classList.toggle("is-expanded", isOpen);
+  arrow.title = isOpen ? "Collapse" : "Expand";
+  arrow.setAttribute("aria-expanded", String(isOpen));
+
+  const note = row.querySelector(".row-note");
+  if (note) note.textContent = iterationNote(node);
+
+  const toggle = row.querySelector(".loop-toggle");
+  if (toggle) {
+    const isActive = tabModeBlocks.has(index);
+    toggle.classList.toggle("is-active", isActive);
+    toggle.setAttribute("aria-pressed", String(isActive));
+  }
+}
+
+/*
+ * Keeps the browser from scrolling the list to make up for rows that were added
+ * or removed: the animations already do.
+ */
+let scrollPositionTimer;
+
+function keepScrollPosition() {
+  const { style } = $("traceList");
+  style.overflowAnchor = "none";
+  clearTimeout(scrollPositionTimer);
+  scrollPositionTimer = setTimeout(
+    () => (style.overflowAnchor = ""),
+    MOTION.duration + 100,
+  );
+}
+
+/*
+ * Keeps the list at least as wide as it's scrolled sideways. Closing a block
+ * with its longest rows would otherwise make the list jump back to the left.
+ * The extra width goes away as the list is scrolled back.
+ */
+function keepWidth() {
+  const list = $("traceList");
+  const tree = list.firstElementChild;
+  if (!tree) return;
+
+  const { paddingLeft } = getComputedStyle(list);
+  const width = list.scrollLeft + list.clientWidth - parseFloat(paddingLeft);
+  tree.style.minWidth = list.scrollLeft > 0 ? `max(100%, ${width}px)` : "";
+}
+
+let scrolledSideways = 0;
+
+$("traceList").addEventListener(
+  "scroll",
+  () => {
+    const { scrollLeft, firstElementChild } = $("traceList");
+    if (scrollLeft < scrolledSideways && firstElementChild?.style.minWidth) {
+      keepWidth();
+    }
+    scrolledSideways = scrollLeft;
+  },
+  { passive: true },
+);
 
 /*
  * The clickable area around a block's indent guide, which closes the block.
@@ -285,10 +399,7 @@ function Row(state, index, { isPinned = false, note = null } = {}) {
       ),
       BlockArrow(state, index),
       note !== null ? span({ class: "row-note" }, note) : null,
-      // Badges + the step id are grouped into one sticky trailing element
-      // (see .row-end in style.css) so they stay reachable and aligned at
-      // the right edge of the visible list regardless of how far a deeply
-      // nested/long row extends off-screen.
+      // Badges + the step id, at the right edge of the list.
       span(
         { class: "row-end" },
         blockWidens[index] ? LoopToggle(index) : null,
@@ -400,7 +511,7 @@ function LoopToggle(blockIndex) {
       "aria-pressed": String(isActive),
       onactivate: () => toggleLoopTabs(blockIndex),
     },
-    "Loop tabs",
+    "Tabs",
   );
 }
 
@@ -486,8 +597,7 @@ function BlockArrow(state, index) {
 }
 
 /*
- * Show/hide the contents of a block by toggling its collapsed state
- * and re-rendering the list.
+ * Shows or hides the contents of a block.
  */
 function toggleBlock(startIndex) {
   if (collapsedBlocks.has(startIndex)) {
@@ -497,9 +607,9 @@ function toggleBlock(startIndex) {
   }
 
   animateBlock(startIndex, () => {
-    renderList();
+    updateBlock(startIndex);
     // From far down a long block, its start row is only in view while pinned.
-    findRow(startIndex)?.scrollIntoView({ block: "nearest" });
+    scrollToRow(findRow(startIndex));
     highlightVisibleRows();
   });
 }
@@ -513,12 +623,32 @@ function rowTop(row) {
 }
 
 /*
+ * Scrolls the list up or down to have this element in view, or at the top.
+ * Unlike `scrollIntoView`, never sideways: that's only done by hand.
+ */
+function scrollToRow(element, { block = "nearest", behavior = "auto" } = {}) {
+  if (!element) return;
+  const list = $("traceList");
+  const { top, bottom } = element.getBoundingClientRect();
+  const listTop = list.getBoundingClientRect().top;
+  const margin = parseFloat(getComputedStyle(element).scrollMarginTop) || 0;
+
+  const above = top - margin - listTop;
+  const below = bottom - (listTop + list.clientHeight);
+  let distance = 0;
+  if (block === "start" || above < 0) distance = above;
+  else if (below > 0) distance = Math.min(below, above);
+
+  if (distance !== 0) list.scrollBy({ top: distance, behavior });
+}
+
+/*
  * Goes to a row's own place, if it's in view only because it's pinned.
  */
 function scrollToPinned(index) {
   const row = findRow(index);
   if (!row || row.getBoundingClientRect().top - rowTop(row) < 1) return;
-  row.parentElement.scrollIntoView({
+  scrollToRow(row.parentElement, {
     behavior: canAnimate() ? "smooth" : "auto",
     block: "start",
   });

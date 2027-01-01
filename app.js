@@ -19,18 +19,15 @@ function showState(index) {
   const state = trace[index];
 
   const ancestors = blockAncestors[index] || [];
-  const closedBlock = ancestors.find((a) => collapsedBlocks.has(a));
-
   ancestors.forEach((a) => collapsedBlocks.delete(a));
 
-  // A row in a collapsed block, or in a loop iteration whose tab isn't open,
-  // doesn't exist in the DOM; re-rendering opens the right tab. Otherwise
-  // leave the rows alone, since replacing them mid-double-click would
-  // swallow the dblclick.
-  if (closedBlock !== undefined) {
-    animateBlock(closedBlock, renderList);
-  } else if (!findRow(index)) {
-    animateList(renderList);
+  // A row in a closed block, or in a loop iteration whose tab isn't open,
+  // doesn't exist yet. Updating the innermost block around it that does have
+  // one opens the right tabs, and everything in between.
+  if (!findRow(index)) {
+    // Not by `animateBlock`: the row has to be in its place to scroll to it.
+    const block = ancestors.findLast((a) => findRow(a));
+    animateList(() => updateBlock(block));
   }
 
   findRow(previouslySelected)?.classList.remove("active");
@@ -346,14 +343,7 @@ document.addEventListener("keydown", (event) => {
   if (nextIndex !== selected) {
     selectState(nextIndex);
 
-    const row = findRow(nextIndex);
-
-    if (row) {
-      row.scrollIntoView({
-        behavior: "smooth",
-        block: "nearest",
-      });
-    }
+    scrollToRow(findRow(nextIndex), { behavior: "smooth" });
   }
 });
 

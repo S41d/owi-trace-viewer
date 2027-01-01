@@ -361,7 +361,10 @@ p {
 .trace-list {
     flex: 1;
     min-height: 0;
-    overflow: auto;
+    overflow-x: auto;
+    /* Always there, for the list to stay as wide when a block is opened or
+     * closed. `scrollbar-gutter` doesn't do that for what's sticky. */
+    overflow-y: scroll;
     padding: 0 6px 6px;
 
     /* What `cqw` is relative to, for `.loop-tab-bar`. */
@@ -369,14 +372,8 @@ p {
 }
 
 /*
- * Sized to fit whatever the single deepest/longest row in the tree
- * actually needs (rather than each row separately deciding its own
- * width — see `.trace-row` below), so that the browser's intrinsic
- * ("max-content") sizing does the work of finding that width for us
- * across arbitrarily deep nesting. Every row's plain `width: 100%`
- * then cascades down from this one shared reference, which is what
- * keeps each row's right-aligned badges/id anchored at the same edge
- * regardless of nesting depth, instead of drifting per row.
+ * As wide as the longest row needs, for the list to scroll sideways. All rows
+ * are as wide, which keeps what's at their right edge aligned.
  */
 .trace-tree {
     width: max-content;
@@ -447,12 +444,6 @@ p {
     color: var(--text);
     font: 13px/1.4 var(--mono);
 
-    /*
-     * Deeply nested blocks eat into the row's available width via
-     * `.block-children`'s indentation; rather than ellipsizing the
-     * text down to nothing, let it size `.trace-tree` wider than the
-     * panel (see above) and let `.trace-list` scroll horizontally.
-     */
     white-space: nowrap;
 }
 
@@ -1131,16 +1122,19 @@ p {
 
 .block-children {
     position: relative;
-    /* Under where the start row's text begins. */
-    margin-left: 8px;
-    padding-left: calc(var(--indent) - 9px);
-    border-left: 1px solid var(--guide);
+    padding-left: var(--indent);
+
+    /* The guide line, under where the start row's text begins. */
+    --guide-color: var(--guide);
+    --guide-width: 1px;
+    background: linear-gradient(var(--guide-color), var(--guide-color)) no-repeat
+        8px 0 / var(--guide-width) 100%;
 }
 
 /* The guide line of the innermost scope the selected step is in. */
 .trace-block.is-active-scope > .block-children {
-    border-left-color: var(--accent);
-    box-shadow: inset 1px 0 0 var(--accent);
+    --guide-color: var(--accent);
+    --guide-width: 2px;
 }
 
 /* The start and end rows of a block that the selected branch can jump to. Not
@@ -1154,7 +1148,7 @@ p {
     position: absolute;
     top: 0;
     bottom: 0;
-    left: -8px;
+    left: 1px;
     width: 12px;
     cursor: pointer;
 }
@@ -1176,10 +1170,9 @@ p {
     display: none;
 }
 
-/* A block being closed (see `animateBlock`): out of the way of the rows
- * below, which are already in their new place. */
-.block-children.is-leaving {
-    position: absolute;
+/* A block being opened or closed (see `animateBlock`). */
+.block-children.is-moving {
+    overflow-y: clip;
 }
 
 .trace-row:hover {
@@ -1324,15 +1317,15 @@ p {
 .block-arrow {
     position: sticky;
     right: calc(20px + var(--id-length) * 1ch);
+    background:
+        linear-gradient(var(--row-fill), var(--row-fill)),
+        var(--surface-alt);
     display: flex;
     flex: none;
     align-items: center;
     align-self: stretch;
     justify-content: center;
     width: 18px;
-    background:
-        linear-gradient(var(--row-fill), var(--row-fill)),
-        var(--surface-alt);
     color: var(--text-dim);
     font: 11px var(--mono);
 }
@@ -1482,13 +1475,13 @@ p {
     isolation: isolate;
 
     /* As wide as the visible part of the list (100cqw) leaves after the
-     * indentation of `.block-children`, the margins and the scrollbar, rather than as the
-     * longest row, which can be scrolled out of view. At least one tab wide,
-     * and no wider than its tabs need. */
+     * indentation and the margins, rather than as the longest row, which can be
+     * scrolled out of view. At least one tab wide, and no wider than its tabs
+     * need. */
     box-sizing: border-box;
     width: clamp(
         98px,
-        100cqw - var(--depth) * var(--indent) - 36px,
+        100cqw - var(--depth) * var(--indent) - 20px,
         var(--tabs) * 120px
     );
 

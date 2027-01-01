@@ -32,6 +32,12 @@ let blockStartEnd = {};
 let blockWidens = {};
 
 /*
+ * Map of block_start trace index -> its node in `traceTree`, rebuilt when a
+ * trace is loaded (see buildTree).
+ */
+let blockNodes = {};
+
+/*
  * The trace as nested blocks (see buildTree). It only depends on the trace,
  * so it's built once, when one is loaded.
  */
@@ -150,6 +156,7 @@ function buildTree(traceData) {
   blockEndStart = {};
   blockStartEnd = {};
   blockWidens = {};
+  blockNodes = {};
 
   let i = 0;
 
@@ -177,12 +184,14 @@ function buildTree(traceData) {
           i++;
         }
 
-        nodes.push({
+        const node = {
           type: "block",
           start: { state, index: startIndex },
           children,
           end,
-        });
+        };
+        blockNodes[startIndex] = node;
+        nodes.push(node);
       } else if (state.kind === "block_end") {
         // Unmatched block_end: belongs to an enclosing level, so stop
         // here and let the caller consume it.

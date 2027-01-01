@@ -18,7 +18,7 @@ function fillCard(id, children) {
  */
 function goToStep(index) {
   selectState(index);
-  findRow(index)?.scrollIntoView({ block: "nearest" });
+  scrollToRow(findRow(index));
   scrollToPinned(index);
   highlightVisibleRows();
 }

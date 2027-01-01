@@ -37,7 +37,25 @@ function fadeIn(element) {
 }
 
 /*
- * Runs `update`, which rebuilds the trace list, then slides the rows that
+ * Ends what `animateList` is still moving, for the next change to start from rows
+ * at rest. Blocks that are opening or closing go on: they don't get in the way.
+ */
+function settleList() {
+  const list = $("traceList");
+  list.getAnimations({ subtree: true }).forEach((animation) => {
+    const isBlock = animation.id === "block";
+    if (!isBlock && !(animation instanceof CSSTransition)) animation.cancel();
+  });
+  list
+    .querySelectorAll(".loop-tab-page.is-leaving")
+    .forEach((element) => element.remove());
+  list
+    .querySelectorAll(".is-turning")
+    .forEach((element) => element.classList.remove("is-turning"));
+}
+
+/*
+ * Runs `update`, which changes the trace list, then slides the rows that
  * are still there to their new place and fades in the new ones. Only for the
  * rows in view, so the length of the trace doesn't matter.
  */
@@ -56,6 +74,7 @@ function animateList(update) {
   );
   const tabs = activeTabs();
 
+  settleList();
   update();
 
   // Measure everything before animating anything.
@@ -105,149 +124,78 @@ function animateList(update) {
 }
 
 /*
- * The block being opened or closed, to go on from there if it's toggled
- * again before that's done: `blockIndex`, `animation`, and how much of the
- * block shows at its start and end (`from`, `to`).
- */
-let movingBlock = null;
-
-/*
- * How much of a block shows, if it's still opening or closing.
- */
-function shownSoFar(blockIndex) {
-  if (movingBlock?.blockIndex !== blockIndex) return null;
-  const { animation, from, to } = movingBlock;
-  if (animation.playState === "finished") return null;
-  return from + (to - from) * animation.effect.getComputedTiming().progress;
-}
-
-/*
- * Runs `update`, which opens or closes a block in the trace list. What's
- * below the block slides down or up, and its contents show only as far as
- * that has left room for them, as if uncovered or covered by it.
+ * Runs `update`, which opens or closes a block in the trace list, then has the
+ * block grow from nothing, or shrink to it. The rows below move along with it
+ * by themselves, as do the blocks around it.
+ *
+ * Nothing is moved by a transform here: each row and each block around would
+ * need a layer of its own, and in deep blocks that's more than browsers can draw
+ * in time, which leaves parts of the list blank for a moment.
  */
 function animateBlock(blockIndex, update) {
-  const list = $("traceList").getBoundingClientRect();
-  // Of the row's own place, even if it's pinned.
-  const rowBottom = () => {
-    const row = findRow(blockIndex);
-    return rowTop(row) + row.offsetHeight;
-  };
-
-  if (!canAnimate() || !findRow(blockIndex) || rowBottom() < list.top) {
-    animateList(update);
+  if (!canAnimate()) {
+    update();
     return;
   }
 
-  const before = measureBlock(blockIndex);
-  const bottomBefore = rowBottom();
-  const interruptedAt = shownSoFar(blockIndex);
+  const list = $("traceList");
+  const row = findRow(blockIndex);
+  const old = row.nextElementSibling;
+  // Still closing from before: go on from there.
+  const closing = old.nextElementSibling?.matches(".is-leaving")
+    ? old.nextElementSibling
+    : null;
+  const shown = (closing ?? old).getBoundingClientRect().height;
+  const scrolled = list.scrollTop;
+  // How much of the contents went by under the start row, if that's pinned.
+  const passed = row.getBoundingClientRect().top - rowTop(row);
 
+  settleList();
+  closing?.remove();
+  // Still opening from before.
+  old.getAnimations().forEach((animation) => {
+    if (animation.id === "block") animation.cancel();
+  });
   update();
 
-  const after = measureBlock(blockIndex);
-  const scrolled = rowBottom() - bottomBefore;
-  const isOpening = after.height > before.height;
-  const { contents, top, height } = isOpening ? after : before;
-
-  // Only what's in view has to move: a long block would go by too fast.
-  const distance = Math.max(0, Math.min(height, list.bottom - top));
-  const shownFrom = Math.min(
-    distance,
-    interruptedAt ?? (isOpening ? 0 : distance),
-  );
-  const shownTo = isOpening ? distance : 0;
-
-  // What's below is at its new place already, which when opening is under
-  // the whole block.
-  const from = isOpening ? shownFrom - height : shownFrom;
-  const to = isOpening ? shownTo - height : shownTo;
-
-  // Everything after the block, on its own level and on those around it, as
-  // long as it's in view at its highest point.
-  const highest = Math.min(from, to);
-  const below = [];
-  const around = [];
-  for (
-    let element = after.contents;
-    !element.matches(".trace-tree");
-    element = element.parentElement
-  ) {
-    if (element !== after.contents) around.push(element);
-    let next = element.nextElementSibling;
-    while (next && next.getBoundingClientRect().top + highest < list.bottom) {
-      below.push(next);
-      next = next.nextElementSibling;
-    }
-  }
-
-  below.forEach((element) => {
-    highlightFirstRows(element);
-    element.animate(
-      [
-        { transform: `translateY(${from}px)` },
-        { transform: `translateY(${to}px)` },
-      ],
-      MOTION,
-    );
-  });
-
-  // Turns the arrow along.
-  const chevron = findRow(blockIndex).querySelector(".chevron");
-  const turned = distance > 0 ? shownFrom / distance : isOpening ? 0 : 1;
-  const animation = chevron.animate(
-    [{ transform: `rotate(${turned * 90}deg)` }, {}],
-    MOTION,
-  );
-  movingBlock = { blockIndex, animation, from: shownFrom, to: shownTo };
-
-  // Closing a block at the end of the list can scroll it.
-  slideFrom(document.querySelector(".trace-tree"), 0, -scrolled);
-
-  // Hides everything but the first `shown` pixels of the block. The sides
-  // have room for what sticks out.
-  const showing = (shown) => ({
-    clipPath: `inset(0 -20px ${height - shown}px -20px)`,
-  });
+  const contents = row.nextElementSibling;
+  const isOpening = !collapsedBlocks.has(blockIndex);
+  const scrollTarget = list.scrollTop;
+  const moving = isOpening ? contents : old;
 
   if (isOpening) {
-    // Also what's around it, for the guide lines to grow along.
-    [contents, ...around].forEach((element) => {
-      element.animate([showing(shownFrom), showing(shownTo)], MOTION);
-    });
-  } else if (contents.querySelectorAll(".trace-row").length <= 1000) {
-    // Just removed: put back until it's covered. Not a very long one, which
-    // would take longer to put back than to cover.
-    contents.classList.add("is-leaving");
-    contents.inert = true;
-    contents.style.width = `${before.width}px`;
-    after.contents.after(contents);
-    contents.animate([showing(shownFrom), showing(shownTo)], {
-      ...MOTION,
-      fill: "forwards",
-    }).onfinish = () => contents.remove();
+    list.scrollTop = scrolled;
+  } else {
+    // Just removed: put back until it's gone, without what was out of view
+    // above it.
+    old.classList.add("is-leaving");
+    old.inert = true;
+    old.querySelector(".block-children-inner").style.marginTop = `${-passed}px`;
+    contents.after(old);
+    list.scrollTop = scrolled - passed;
   }
-}
 
-/*
- * Colors the rows of something that slides through the view, which may not
- * have been in view for `highlightVisibleRows`. No more than fit in it.
- */
-function highlightFirstRows(element) {
-  if (isLongTrace()) return;
-  const rows = element.matches(".trace-row")
-    ? [element]
-    : [...element.querySelectorAll(".trace-row")].slice(0, 50);
-  rows.forEach((row) => highlightNow(row.querySelector(".instr")));
-}
+  // Only what's in view has to move: a long block would go by too fast.
+  const { top, height } = moving.getBoundingClientRect();
+  const inView = Math.max(0, list.getBoundingClientRect().bottom - top);
+  const from = Math.max(0, Math.min(isOpening ? shown : shown - passed, inView));
+  const to = isOpening ? Math.min(height, inView) : 0;
 
-/*
- * A block's contents, which come right after its start row.
- */
-function measureBlock(blockIndex) {
-  const contents = findRow(blockIndex).nextElementSibling;
-  const { top, width, height } = contents.getBoundingClientRect();
-  return { contents, top, width, height };
+  moving.classList.add("is-moving");
+  const animation = moving.animate(
+    [{ height: `${from}px` }, { height: `${to}px` }],
+    { ...MOTION, id: "block", fill: isOpening ? "none" : "forwards" },
+  );
+  animation.onfinish = () => {
+    if (isOpening) moving.classList.remove("is-moving");
+    else moving.remove();
+  };
+
+  // The start row wasn't entirely in view. Closing the end of the list scrolls
+  // it by itself.
+  if (scrollTarget > scrolled || (isOpening && scrollTarget < scrolled)) {
+    list.scrollTo({ top: scrollTarget, behavior: "smooth" });
+  }
 }
 
 /*
