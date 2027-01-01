@@ -21,10 +21,14 @@ function showState(index) {
   const ancestors = blockAncestors[index] || [];
   ancestors.forEach((a) => collapsedBlocks.delete(a));
 
-  // A row in a closed block, or in a loop iteration whose tab isn't open,
-  // doesn't exist yet. Updating the innermost block around it that does have
-  // one opens the right tabs, and everything in between.
-  if (!findRow(index)) {
+  if (!isLeftByPins(index)) {
+    // Keeps only the pinned blocks that it's in.
+    pinnedBlocks = pinnedBlocks.filter((block) => isInBlock(index, block));
+    animateList(renderList);
+  } else if (!findRow(index)) {
+    // A row in a closed block, or in a loop iteration whose tab isn't open,
+    // doesn't exist yet. Updating the innermost block around it that does have
+    // one opens the right tabs, and everything in between.
     // Not by `animateBlock`: the row has to be in its place to scroll to it.
     const block = ancestors.findLast((a) => findRow(a));
     animateList(() => updateBlock(block));
@@ -127,6 +131,8 @@ function loadTrace(parsed) {
   // Loops start out showing their iterations as tabs.
   tabModeBlocks = new Set(Object.keys(blockWidens).map(Number));
   activeLoopTabs = new Map();
+  pinnedBlocks = [];
+  scrolledWhenPinned = new Map();
 
   // All blocks start collapsed; selecting a step inside one (see the
   // initial `selectState(0)` below) expands just its ancestor chain.

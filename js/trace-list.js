@@ -36,18 +36,53 @@ let rowsByIndex = new Map();
 const ROW_GROUP_SIZE = 100;
 
 /*
- * How many rows can be pinned to the top of the list at once, to leave room
- * for the others in a deep recursion.
+ * The pinned blocks, by the index of their start row, from the outermost in:
+ * each is inside the one before. Their start rows stay at the top of the list,
+ * followed by only what's in the innermost one. What's around them is hidden,
+ * and its indentation with it.
  */
-const MAX_PINNED_ROWS = 6;
+let pinnedBlocks = [];
 
 /*
- * Whether a block's start row stays in view while its contents scroll by.
- * Only for what tells where execution is, or there would be too many: calls,
- * loops and script commands, but not `block` or `if`.
+ * How far the list was scrolled sideways when each of them was pinned, to go
+ * back there afterwards.
  */
-function isPinnable({ state }) {
-  return isWastEvent(state) || /^((return_)?call|loop)/.test(state.instr);
+let scrolledWhenPinned = new Map();
+
+/*
+ * Whether the pinned blocks leave a step to be seen. It can still be in a closed
+ * block, or in an iteration whose tab isn't open.
+ */
+function isLeftByPins(index) {
+  if (pinnedBlocks.length === 0 || pinnedBlocks.includes(index)) return true;
+  return isInBlock(index, pinnedBlocks.at(-1));
+}
+
+/*
+ * Whether a step is in a block. Its own start and end rows count.
+ */
+function isInBlock(index, block) {
+  return (
+    index === block ||
+    blockEndStart[index] === block ||
+    (blockAncestors[index] ?? []).includes(block)
+  );
+}
+
+/*
+ * The next pinned block inside this one, if any: all that's shown of it then.
+ */
+function pinnedInside(block) {
+  return pinnedBlocks.find((pinned) => blockAncestors[pinned].includes(block));
+}
+
+/*
+ * The blocks around a pinned one that are hidden, from the outermost in: those
+ * between it and the pinned block before it, or all of them if it's the first.
+ */
+function hiddenAround(pinned) {
+  const ancestors = blockAncestors[pinned];
+  return ancestors.slice(ancestors.findLastIndex(isLeftByPins) + 1);
 }
 
 /*
@@ -102,7 +137,7 @@ function LoopTabs(blockNode, pins) {
       {
         class: "loop-tab-bar",
         // What its width depends on (see style.css).
-        style: `--tabs: ${iterations.length}; --depth: ${blockAncestors[blockIndex].length + 1}`,
+        style: `--tabs: ${iterations.length}; --depth: ${shownDepth(blockIndex) + 1}`,
       },
       iterations.map((iteration, position) =>
         LoopTab(iteration, position === activeTab),
@@ -113,6 +148,13 @@ function LoopTabs(blockNode, pins) {
       div({ class: "loop-tab-page" }, Rows(iterations[activeTab].nodes, pins)),
     ),
   );
+}
+
+/*
+ * How many blocks around this one are shown, and so how far it's indented.
+ */
+function shownDepth(block) {
+  return blockAncestors[block].filter(isLeftByPins).length;
 }
 
 function LoopTab({ label, nodes, widen }, isActive) {
@@ -157,15 +199,17 @@ function toggleLoopTabs(blockIndex) {
 }
 
 /*
- * Creates the whole list. Only for another trace: what changes in it later is
- * updated in place (see `updateBlock`).
+ * Creates the whole list. Only for another trace or other pinned blocks: what
+ * else changes in it is updated in place (see `updateBlock`).
  */
 function renderList() {
   visibilityObserver.disconnect();
   rowsByIndex = new Map();
 
   // A single wrapper around the whole tree, which `animateBlock` can move.
-  $("traceList").replaceChildren(div({ class: "trace-tree" }, Rows(traceTree)));
+  const nodes =
+    pinnedBlocks.length > 0 ? [blockNodes[pinnedBlocks[0]]] : traceTree;
+  $("traceList").replaceChildren(div({ class: "trace-tree" }, Rows(nodes)));
   markScopes();
   highlightVisibleRows();
 
@@ -207,20 +251,16 @@ function Rows(nodes, pins = 0) {
       div(
         { class: "trace-block" },
         Row(start.state, start.index, {
-          isPinned: isBlockPinned(node, pins),
+          isPinned: pinnedBlocks.includes(start.index),
           note: iterationNote(node),
         }),
         BlockChildren(node, pins),
-        end ? Row(end.state, end.index) : null,
+        end && pinnedInside(start.index) === undefined
+          ? Row(end.state, end.index)
+          : null,
       ),
     ];
   });
-}
-
-function isBlockPinned({ start }, pins) {
-  return (
-    !collapsedBlocks.has(start.index) && pins < MAX_PINNED_ROWS && isPinnable(start)
-  );
 }
 
 /*
@@ -228,17 +268,29 @@ function isBlockPinned({ start }, pins) {
  */
 function BlockChildren(node, pins) {
   const { index } = node.start;
-  const innerPins = pins + (isBlockPinned(node, pins) ? 1 : 0);
+  const innerPins = pins + (pinnedBlocks.includes(index) ? 1 : 0);
 
   return div(
     {
-      class: classes("block-children", collapsedBlocks.has(index) && "is-collapsed"),
+      class: classes(
+        "block-children",
+        collapsedBlocks.has(index) && "is-collapsed",
+        hasHiddenLevels(index) && "has-hidden-levels",
+      ),
       style: `--pins: ${innerPins}`,
       "data-block-index": index,
     },
     BlockGuide(index),
     div({ class: "block-children-inner" }, BlockContents(node, innerPins)),
   );
+}
+
+/*
+ * Whether the pinned block that's shown in this one isn't directly in it.
+ */
+function hasHiddenLevels(block) {
+  const pinned = pinnedInside(block);
+  return pinned !== undefined && hiddenAround(pinned).length > 0;
 }
 
 /*
@@ -268,7 +320,7 @@ function updateBlock(blockIndex) {
   row.nextElementSibling.replaceWith(BlockChildren(node, pins));
   after.forEach(([index, other]) => rowsByIndex.set(index, other));
 
-  updateStartRow(row, node, pins);
+  updateStartRow(row, node);
   markScopes();
   highlightVisibleRows();
 }
@@ -277,10 +329,9 @@ function updateBlock(blockIndex) {
  * What a block's start row shows about the block, which is all that changes in
  * it.
  */
-function updateStartRow(row, node, pins) {
+function updateStartRow(row, node) {
   const { index } = node.start;
   const isOpen = !collapsedBlocks.has(index);
-  row.classList.toggle("is-pinned", isBlockPinned(node, pins));
 
   const arrow = row.querySelector(".block-start-arrow");
   arrow.classList.toggle("is-expanded", isOpen);
@@ -358,6 +409,10 @@ function BlockGuide(blockIndex) {
 function BlockContents(node, pins) {
   const { index } = node.start;
   if (collapsedBlocks.has(index)) return null;
+
+  const pinned = pinnedInside(index);
+  if (pinned !== undefined) return Rows([blockNodes[pinned]], pins);
+
   return tabModeBlocks.has(index) ? LoopTabs(node, pins) : Rows(node.children, pins);
 }
 
@@ -391,6 +446,7 @@ function Row(state, index, { isPinned = false, note = null } = {}) {
     },
     span(
       { class: "row-content" },
+      isPinned ? HiddenLevels(index) : null,
       isAnalysisEvent(state) ? EventLabel(state) : null,
       outcome === "ok" ? TestPassBadge() : null,
       highlightWasmWhenVisible(
@@ -403,6 +459,7 @@ function Row(state, index, { isPinned = false, note = null } = {}) {
       span(
         { class: "row-end" },
         blockWidens[index] ? LoopToggle(index) : null,
+        state.kind === "block_start" ? PinToggle(index, isPinned) : null,
         outcome !== undefined && outcome !== "ok"
           ? TestResultBadge(outcome)
           : null,
@@ -513,6 +570,116 @@ function LoopToggle(blockIndex) {
     },
     "Tabs",
   );
+}
+
+function PinToggle(blockIndex, isPinned) {
+  return InnerButton(
+    {
+      class: classes("pin-toggle", isPinned && "is-active"),
+      title: isPinned
+        ? "Unpin, and show what's around it again"
+        : "Pin to the top, and hide everything around it",
+      "aria-label": isPinned ? "Unpin" : "Pin",
+      "aria-pressed": String(isPinned),
+      onactivate: () => togglePin(blockIndex),
+    },
+    span({ class: "pin-icon" }),
+  );
+}
+
+/*
+ * In front of a pinned block's name: how many blocks are hidden between it and
+ * what's above it in the list. Nothing if it's directly in that.
+ */
+function HiddenLevels(pinned) {
+  const hidden = hiddenAround(pinned);
+  if (hidden.length === 0) return null;
+
+  const names = hidden.map((block) => `${trace[block].instr}  #${trace[block].id}`);
+  const title = [
+    `${hidden.length} hidden scope${hidden.length === 1 ? "" : "s"} around this one:`,
+    ...names,
+  ].join("\n");
+  return span({ class: "hidden-levels", title }, `⋯ ${hidden.length}`);
+}
+
+/*
+ * Pins a block, or unpins it. The list slides along as a whole.
+ */
+function togglePin(block) {
+  const list = $("traceList");
+  const isPinning = !pinnedBlocks.includes(block);
+  const hadFocus = findRow(block).contains(document.activeElement);
+  const before = findRow(block).getBoundingClientRect();
+
+  settleList();
+  if (isPinning) {
+    scrolledWhenPinned.set(block, list.scrollLeft);
+    collapsedBlocks.delete(block);
+    // Only what's in the innermost one can be pinned, so it goes last.
+    pinnedBlocks = [...pinnedBlocks, block];
+    renderList();
+    list.scrollTo(0, 0);
+  } else {
+    unpin(block);
+  }
+
+  const after = findRow(block)?.getBoundingClientRect();
+  if (after && canAnimate()) {
+    slideFrom(
+      list.firstElementChild,
+      before.left - after.left,
+      isPinning ? before.top - after.top : 0,
+    );
+  }
+
+  // The selected step is hidden now, or the loop around the block is showing
+  // another iteration.
+  if (!isLeftByPins(selected) || !findRow(block)) {
+    selectState(block);
+    scrollToRow(findRow(block));
+  }
+  if (hadFocus) {
+    findRow(block)?.querySelector(".pin-toggle").focus({ preventScroll: true });
+  }
+}
+
+function unpin(block) {
+  const list = $("traceList");
+  const wasInnermost = pinnedBlocks.at(-1) === block;
+  const { left } = findRow(block).getBoundingClientRect();
+
+  keepRowInPlace(block, () => {
+    pinnedBlocks = pinnedBlocks.filter((pinned) => pinned !== block);
+    renderList();
+  });
+
+  if (!wasInnermost || !findRow(block)) return;
+  list.scrollLeft = scrolledWhenPinned.get(block);
+  // That was without what's around the pinned blocks, if it was pinned inside
+  // another one that no longer is.
+  const moved = findRow(block).getBoundingClientRect().left - left;
+  if (moved > list.clientWidth / 2) list.scrollLeft += moved;
+}
+
+/*
+ * Runs `update`, which creates the list again, then scrolls it up or down for
+ * a block to be where it was. If it's pinned and scrolled by, the first row of
+ * its contents in view is.
+ */
+function keepRowInPlace(block, update) {
+  const list = $("traceList");
+  const isInPlace = (row) => row.getBoundingClientRect().top - rowTop(row) < 1;
+  const row = [findRow(block), ...visibleRows()].find(isInPlace);
+  const index = Number((row ?? findRow(block)).dataset.index);
+  const before = (row ?? findRow(block)).getBoundingClientRect().top;
+
+  update();
+  // Twice, as what comes into view can turn out taller than it was taken for.
+  for (let i = 0; i < 2; i++) {
+    const after = findRow(index)?.getBoundingClientRect().top ?? before;
+    list.scrollTop += after - before;
+  }
 }
 
 /*

@@ -404,9 +404,13 @@ function nextIteration(block, index) {
     : { block, landing: next, iteration: position + 2 };
 }
 
+/*
+ * The start of the block that comes before a step, leaving out those that the
+ * pinned blocks hide. `index` itself if there's none.
+ */
 function findPreviousBlock(index) {
   for (let i = index - 1; i >= 0; i--) {
-    if (trace[i].kind === "block_start") {
+    if (trace[i].kind === "block_start" && isLeftByPins(i)) {
       return i;
     }
   }

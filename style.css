@@ -1131,6 +1131,15 @@ p {
         8px 0 / var(--guide-width) 100%;
 }
 
+/* Dashed when there are hidden blocks between this one and the pinned block
+ * that's shown in it. */
+.block-children.has-hidden-levels {
+    background-image: repeating-linear-gradient(
+        var(--guide-color) 0 3px,
+        transparent 3px 7px
+    );
+}
+
 /* The guide line of the innermost scope the selected step is in. */
 .trace-block.is-active-scope > .block-children {
     --guide-color: var(--accent);
@@ -1180,9 +1189,8 @@ p {
 }
 
 /*
- * The calls and loops around the rows in view, stacked at the top of the
- * list. A row is pinned for as long as its block (`.trace-block`) is there,
- * and is pushed out by the end of it, under those of the blocks around.
+ * The start rows of the pinned blocks, stacked at the top of the list (see
+ * `pinnedBlocks`).
  */
 .trace-block {
     scroll-margin-top: calc(var(--pins, 0) * var(--row-height));
@@ -1190,7 +1198,7 @@ p {
 
 .trace-row.is-pinned {
     position: sticky;
-    z-index: calc(10 - var(--pins, 0));
+    z-index: calc(100 - var(--pins, 0));
     top: calc(var(--pins, 0) * var(--row-height));
     background:
         linear-gradient(var(--row-fill), var(--row-fill)),
@@ -1331,6 +1339,8 @@ p {
 }
 
 .block-start-arrow {
+    /* Next to the pin button too. */
+    right: calc(46px + var(--id-length) * 1ch);
     color: var(--text-muted);
     cursor: pointer;
     transition: color 0.15s;
@@ -1454,6 +1464,70 @@ p {
 
 .loop-toggle.is-active {
     background: var(--button-checked);
+}
+
+/* Only there while pointing at the row, unless it's pinned. Its room is always
+ * kept, for nothing to move. */
+.pin-toggle {
+    display: flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    width: 18px;
+    height: 18px;
+    border-radius: 5px;
+    color: var(--text-muted);
+    cursor: pointer;
+    opacity: 0;
+    transition:
+        opacity 0.15s,
+        background 0.15s;
+}
+
+.trace-row:hover .pin-toggle,
+.trace-row:focus-visible .pin-toggle,
+.pin-toggle:focus-visible,
+.pin-toggle.is-active {
+    opacity: 1;
+}
+
+@media (hover: none) {
+    .pin-toggle {
+        opacity: 1;
+    }
+}
+
+.pin-toggle:hover {
+    background: var(--button-hover);
+    color: var(--text);
+}
+
+.pin-toggle:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: -1px;
+}
+
+.pin-toggle.is-active {
+    color: var(--accent);
+}
+
+/* How many blocks are hidden right around a pinned one. */
+.hidden-levels {
+    flex: none;
+    padding: 1px 6px;
+    border: 1px dashed var(--text-dim);
+    border-radius: 99px;
+    color: var(--text-muted);
+    font-size: 10px;
+    line-height: 1.2;
+}
+
+.pin-icon {
+    width: 12px;
+    height: 12px;
+    background: currentColor;
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M4.500 1h7v1.500l-1.200.8v3.900l2.200 2.300V11H8.800v4L8 16l-.8-1v-4H3.500V9.500l2.200-2.300V3.300L4.500 2.500z'/%3E%3C/svg%3E")
+        center / contain no-repeat;
 }
 
 .loop-tab-group {
