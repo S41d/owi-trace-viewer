@@ -405,15 +405,10 @@ function nextIteration(block, index) {
 }
 
 /*
- * The start of the block that comes before a step, leaving out those that the
- * pinned blocks hide. `index` itself if there's none.
+ * The start of the block around a step, or around the whole block if it's the
+ * start or end of one. Skips those that the pinned blocks hide. `index` itself
+ * if there's none.
  */
-function findPreviousBlock(index) {
-  for (let i = index - 1; i >= 0; i--) {
-    if (trace[i].kind === "block_start" && isLeftByPins(i)) {
-      return i;
-    }
-  }
-
-  return index;
+function findParentBlock(index) {
+  return (blockAncestors[index] ?? []).findLast(isLeftByPins) ?? index;
 }

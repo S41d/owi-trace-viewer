@@ -307,10 +307,10 @@ document.addEventListener("keydown", (event) => {
       break;
 
     /*
-     * The start of the previous block, wherever it is.
+     * The start of the block around the selected step: its parent.
      */
     case "p":
-      nextIndex = findPreviousBlock(selected);
+      nextIndex = findParentBlock(selected);
       break;
 
     /*
